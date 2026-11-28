@@ -32,7 +32,37 @@ from trip_data import (
     verify_user_identity,
 )
 
-st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗", layout="wide")
+st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗", layout="centered")
+
+# 讓課程 Demo 在一般筆電螢幕上保持清楚可讀，不使用整個寬螢幕。
+st.markdown(
+    """
+    <style>
+    .block-container {
+        max-width: 980px;
+        padding-top: 2rem;
+        padding-left: 2.5rem;
+        padding-right: 2.5rem;
+    }
+    html, body, [class*="css"] {
+        font-size: 18px;
+    }
+    .stTextInput input, .stTextArea textarea, .stNumberInput input,
+    .stSelectbox, .stDateInput input, .stTimeInput input {
+        font-size: 18px;
+    }
+    button {
+        font-size: 18px !important;
+        min-height: 44px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        font-size: 18px;
+        font-weight: 600;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def display_trip(trip, show_contact=False, conditions=None):
@@ -163,6 +193,12 @@ def main():
     with publish_tab:
         st.subheader("建立共乘團")
         st.info("請使用假姓名及假 LINE ID。只有已加入的團員會在「我的行程」看到司機 LINE ID。")
+        if st.session_state.get("publish_success"):
+            st.success("✅ 共乘團建立成功！")
+            st.caption(
+                "剛建立的行程編號："
+                + st.session_state["publish_success"]
+            )
         default_date = taiwan_now().date() + timedelta(days=1)
         default_publish_date = st.session_state.get("publish_date", default_date)
         default_publish_destination = st.session_state.get(
@@ -215,18 +251,27 @@ def main():
                 "driver_line_id": driver_line_id,
             }
             if total_fare > FARE_WARNING_LIMIT and not fare_confirmed:
+                st.session_state.pop("publish_success", None)
                 st.error("車資超過原型提醒值，請勾選再次確認後再建立。")
             else:
                 try:
                     trips = create_trip(trips, trip_data)
                     save_trips(trips)
-                    st.success("共乘團建立成功。")
-                    st.rerun()
+                    st.session_state["publish_success"] = trips[-1]["trip_id"]
+                    st.success("✅ 共乘團建立成功！")
+                    st.caption(
+                        "剛建立的行程編號："
+                        + st.session_state["publish_success"]
+                    )
                 except (OSError, ValueError) as error:
+                    st.session_state.pop("publish_success", None)
                     st.error(str(error))
 
     with search_tab:
         st.subheader("用一句話找行程")
+        if st.session_state.get("join_success"):
+            st.success("✅ 加入共乘團成功！")
+            st.caption("已加入行程：" + st.session_state["join_success"])
         st.write("例：「明天早上要去高鐵，想趕 9:30 的車」")
         query = st.text_area("下山需求", key="natural_query")
         if st.button("請 AI 整理條件", key="parse_ai"):
@@ -355,9 +400,10 @@ def main():
                             )
                             st.session_state["last_conditions"] = last_conditions
                             if message == "加入成功。":
-                                st.success(message)
+                                st.session_state["join_success"] = trip["trip_id"]
                                 st.rerun()
                             else:
+                                st.session_state.pop("join_success", None)
                                 st.error(message)
             elif st.session_state.get("search_results") is not None:
                 st.info("目前沒有符合條件的行程，可改條件或建立新團。")
@@ -375,6 +421,15 @@ def main():
 
     with mine_tab:
         st.subheader("我的行程")
+        if st.session_state.get("leave_success"):
+            st.success("✅ 退出共乘團成功！")
+            st.caption("已釋出行程：" + st.session_state["leave_success"])
+        if st.session_state.get("delete_success"):
+            st.success("✅ 成功刪除你的 Demo 資料！")
+            st.caption(st.session_state["delete_success"])
+        if st.session_state.get("cancel_success"):
+            st.success("✅ 共乘團取消成功！")
+            st.caption("已取消行程：" + st.session_state["cancel_success"])
         if not user_name:
             st.info("請先在左側輸入姓名，才會顯示個人行程。")
         else:
@@ -404,9 +459,10 @@ def main():
                                     trip["trip_id"], user_name, user_code
                                 )
                                 if message.startswith("已退出"):
-                                    st.success(message)
+                                    st.session_state["leave_success"] = trip["trip_id"]
                                     st.rerun()
                                 else:
+                                    st.session_state.pop("leave_success", None)
                                     st.error(message)
                 if not driver_trips and not member_trips:
                     st.info("目前沒有以這個姓名建立或加入的行程。")
@@ -442,9 +498,10 @@ def main():
                             cancel_reason,
                         )
                         if message == "行程已取消。":
-                            st.success(message)
+                            st.session_state["cancel_success"] = selected_trip_id
                             st.rerun()
                         else:
+                            st.session_state.pop("cancel_success", None)
                             st.error(message)
 
             with st.expander("刪除我的 Demo 資料"):
@@ -466,9 +523,10 @@ def main():
                     else:
                         _, message = delete_user_data(user_name, delete_code)
                         if message.startswith("刪除完成"):
-                            st.success(message)
+                            st.session_state["delete_success"] = message
                             st.rerun()
                         else:
+                            st.session_state.pop("delete_success", None)
                             st.error(message)
 
     st.divider()
