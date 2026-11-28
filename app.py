@@ -16,6 +16,7 @@ from trip_data import (
     DATA_FILE,
     accept_trip,
     calculate_fare_per_member,
+    cancel_acceptance,
     cancel_trip,
     calculate_departure_time,
     create_trip,
@@ -576,6 +577,9 @@ def main():
         if st.session_state.get("cancel_success"):
             st.success("✅ 共乘團取消成功！")
             st.caption("已取消行程：" + st.session_state["cancel_success"])
+        if st.session_state.get("cancel_acceptance_success"):
+            st.success("✅ 已取消接單，學生共乘需求仍保留。")
+            st.caption("已取消行程：" + st.session_state["cancel_acceptance_success"])
         if not user_name:
             st.info("請先在左側輸入姓名，才會顯示個人行程。")
         else:
@@ -591,6 +595,34 @@ def main():
                     for trip in driver_trips:
                         with st.container(border=True):
                             display_trip(trip, show_contact=True)
+                            if (
+                                trip.get("trip_type") == "accepted_request"
+                                and trip.get("status") == "open"
+                                and trip.get("driver_name") == user_name
+                            ):
+                                cancel_reason = ""
+                                if trip["members"]:
+                                    cancel_reason = st.text_input(
+                                        "取消接單原因（已有乘客時必填）",
+                                        key="cancel_acceptance_reason_" + trip["trip_id"],
+                                    )
+                                if st.button(
+                                    "取消接單",
+                                    key="cancel_acceptance_" + trip["trip_id"],
+                                ):
+                                    _, message = cancel_acceptance(
+                                        trip["trip_id"],
+                                        user_name,
+                                        user_code,
+                                        cancel_reason,
+                                    )
+                                    if message == "已取消接單，學生共乘需求仍保留。":
+                                        st.session_state["cancel_acceptance_success"] = (
+                                            trip["trip_id"]
+                                        )
+                                        st.rerun()
+                                    else:
+                                        st.error(message)
                 if member_trips:
                     st.markdown("#### 我加入的行程")
                     for trip in member_trips:
@@ -614,22 +646,45 @@ def main():
                     st.info("目前沒有以這個姓名建立或加入的行程。")
 
             cancellable_trips = [
-                trip for trip in driver_trips if trip["status"] == "open"
+                trip for trip in driver_trips
+                if trip["status"] == "open"
+                and (
+                    (
+                        trip.get("trip_type") == "driver_trip"
+                        and trip.get("driver_name") == user_name
+                    )
+                    or (
+                        trip.get("trip_type") in ("student_request", "accepted_request")
+                        and trip.get("initiator_name") == user_name
+                    )
+                )
             ]
             if cancellable_trips:
                 st.markdown("#### 取消我建立的行程")
+                selected_trip_id = st.selectbox(
+                    "選擇行程",
+                    [trip["trip_id"] for trip in cancellable_trips],
+                    format_func=lambda trip_id: next(
+                        trip["date"] + " " + trip["time"] + "｜" + trip["destination"]
+                        for trip in cancellable_trips
+                        if trip["trip_id"] == trip_id
+                    ),
+                )
+                selected_trip = next(
+                    trip for trip in cancellable_trips
+                    if trip["trip_id"] == selected_trip_id
+                )
+                code_owner_role = (
+                    "司機"
+                    if selected_trip.get("trip_type") == "driver_trip"
+                    else "發起人"
+                )
                 with st.form("cancel_trip_form"):
-                    selected_trip_id = st.selectbox(
-                        "選擇行程",
-                        [trip["trip_id"] for trip in cancellable_trips],
-                        format_func=lambda trip_id: next(
-                            trip["date"] + " " + trip["time"] + "｜" + trip["destination"]
-                            for trip in cancellable_trips
-                            if trip["trip_id"] == trip_id
-                        ),
-                    )
                     cancel_code = st.text_input(
-                        "司機四位數代碼", type="password", max_chars=4
+                        code_owner_role + "四位數代碼",
+                        type="password",
+                        max_chars=4,
+                        key="cancel_code_" + selected_trip_id,
                     )
                     cancel_reason = st.text_input("取消原因（已有乘客時必填）")
                     cancel_confirmed = st.checkbox("我確認要取消這個行程")
@@ -652,7 +707,8 @@ def main():
 
             with st.expander("刪除我的 Demo 資料"):
                 st.warning(
-                    "這會刪除你建立的整個行程，也會移除你在其他行程中的加入記錄。"
+                    "這會刪除你建立的整個行程，也會移除你在其他行程中的加入記錄；"
+                    "若你是學生需求的接單司機，需求會保留並取消你的接單。"
                 )
                 delete_code = st.text_input(
                     "再次輸入四位數代碼",
