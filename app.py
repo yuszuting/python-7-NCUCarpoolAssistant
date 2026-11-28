@@ -7,7 +7,6 @@ import streamlit as st
 from ai_helper import parse_request
 from config import (
     DESTINATIONS,
-    FARE_WARNING_LIMIT,
     ROUTE_MINUTES,
     TIME_PERIODS,
     TIME_TOLERANCE_MINUTES,
@@ -134,6 +133,61 @@ def display_trip(trip, show_contact=False, conditions=None):
         st.error("此行程已取消。原因：" + (trip.get("cancel_reason") or "未提供"))
 
 
+def display_trip_actions(trip, user_name, user_code, key_prefix):
+    """顯示司機接單及學生加入的按鈕。"""
+    if (
+        trip.get("trip_type") == "student_request"
+        and not trip.get("driver_name")
+        and user_name
+        and user_code
+    ):
+        if st.button(
+            "司機接單",
+            key=key_prefix + "_accept_" + trip["trip_id"],
+        ):
+            st.session_state["accepting_trip_id"] = trip["trip_id"]
+            st.session_state["accepting_key_prefix"] = key_prefix
+
+        accepting_id = st.session_state.get("accepting_trip_id")
+        accepting_prefix = st.session_state.get("accepting_key_prefix")
+        if accepting_id == trip["trip_id"] and accepting_prefix == key_prefix:
+            accept_line_id = st.text_input(
+                "司機接單用 LINE ID（Demo 可填假資料）",
+                key=key_prefix + "_accept_line_" + trip["trip_id"],
+            )
+            if st.button(
+                "確認接單",
+                key=key_prefix + "_confirm_accept_" + trip["trip_id"],
+            ):
+                _, accept_message = accept_trip(
+                    trip["trip_id"],
+                    user_name,
+                    user_code,
+                    accept_line_id,
+                )
+                if accept_message == "司機接單成功。":
+                    st.session_state.pop("accepting_trip_id", None)
+                    st.session_state.pop("accepting_key_prefix", None)
+                    st.session_state["accept_success"] = trip["trip_id"]
+                    st.rerun()
+                else:
+                    st.error(accept_message)
+
+    if st.button(
+        "加入此團",
+        key=key_prefix + "_join_" + trip["trip_id"],
+        disabled=not user_name or not user_code,
+    ):
+        _, message = join_trip(
+            trip["trip_id"], user_name, user_code
+        )
+        if message == "加入成功。":
+            st.session_state["join_success"] = trip["trip_id"]
+            st.rerun()
+        else:
+            st.error(message)
+
+
 def build_search_conditions(search_date, destination, mode, selected_time, period):
     """把手動確認的日期、地點和時間選項組成搜尋條件。"""
     conditions = {
@@ -250,11 +304,6 @@ def main():
                 "學生需求不需填司機資訊，司機可之後接單。"
                 "不要填電話或身分證號。"
             )
-            fare_confirmed = st.checkbox(
-                "若車資超過 "
-                + str(FARE_WARNING_LIMIT)
-                + " 元，我已再次確認"
-            )
             publish_clicked = st.form_submit_button("建立共乘團")
 
         if publish_clicked:
@@ -276,22 +325,18 @@ def main():
                 "total_fare": total_fare,
                 "driver_line_id": driver_line_id,
             }
-            if total_fare > FARE_WARNING_LIMIT and not fare_confirmed:
+            try:
+                trips = create_trip(trips, trip_data)
+                save_trips(trips)
+                st.session_state["publish_success"] = trips[-1]["trip_id"]
+                st.success("✅ 共乘團建立成功！")
+                st.caption(
+                    "剛建立的行程編號："
+                    + st.session_state["publish_success"]
+                )
+            except (OSError, ValueError) as error:
                 st.session_state.pop("publish_success", None)
-                st.error("車資超過原型提醒值，請勾選再次確認後再建立。")
-            else:
-                try:
-                    trips = create_trip(trips, trip_data)
-                    save_trips(trips)
-                    st.session_state["publish_success"] = trips[-1]["trip_id"]
-                    st.success("✅ 共乘團建立成功！")
-                    st.caption(
-                        "剛建立的行程編號："
-                        + st.session_state["publish_success"]
-                    )
-                except (OSError, ValueError) as error:
-                    st.session_state.pop("publish_success", None)
-                    st.error(str(error))
+                st.error(str(error))
 
     with search_tab:
         st.subheader("用一句話找行程")
@@ -301,6 +346,33 @@ def main():
         if st.session_state.get("join_success"):
             st.success("✅ 加入共乘團成功！")
             st.caption("已加入行程：" + st.session_state["join_success"])
+
+        st.markdown("#### 目前可參考的共乘團")
+        available_trips = []
+        for trip in load_trips():
+            if trip.get("status") == "open" and get_remaining_seats(trip) > 0:
+                available_trips.append(trip)
+        available_trips.sort(
+            key=lambda trip: trip["date"] + " " + trip["time"]
+        )
+
+        if available_trips:
+            st.caption(
+                "以下是尚未額滿、尚未取消或過期的共乘需求與共乘行程。"
+            )
+            for trip in available_trips:
+                with st.container(border=True):
+                    display_trip(trip)
+                    display_trip_actions(
+                        trip,
+                        user_name,
+                        user_code,
+                        "browse",
+                    )
+        else:
+            st.info("目前還沒有可加入的共乘團，可以先發布需求或行程。")
+
+        st.divider()
         st.write("例：「明天早上要去高鐵，想趕 9:30 的車」")
         query = st.text_area("下山需求", key="natural_query")
         if st.button("請 AI 整理條件", key="parse_ai"):
