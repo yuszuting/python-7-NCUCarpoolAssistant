@@ -15,6 +15,7 @@ from config import (
 )
 from trip_data import (
     DATA_FILE,
+    accept_trip,
     calculate_fare_per_member,
     cancel_trip,
     calculate_departure_time,
@@ -78,7 +79,12 @@ def display_trip(trip, show_contact=False, conditions=None):
         + trip["destination"]
         + "**"
     )
-    st.write("司機：" + trip["driver_name"])
+    initiator_name = trip.get("initiator_name", trip.get("driver_name", ""))
+    st.write("發起人：" + initiator_name)
+    if trip.get("driver_name"):
+        st.write("司機：" + trip["driver_name"])
+    else:
+        st.warning("目前尚未有司機接單")
     st.write(
         "目前乘客："
         + str(len(trip["members"]))
@@ -207,9 +213,14 @@ def main():
         if default_publish_destination not in DESTINATIONS:
             default_publish_destination = DESTINATIONS[0]
         with st.form("publish_trip"):
-            driver_name = st.text_input("司機姓名", value=user_name)
-            driver_code = st.text_input(
-                "司機四位數代碼", type="password", max_chars=4
+            publish_type = st.radio(
+                "我要發布什麼？",
+                ["學生共乘需求", "司機可接行程"],
+                horizontal=True,
+            )
+            initiator_name = st.text_input("發起人姓名（請用假姓名）", value=user_name)
+            initiator_code = st.text_input(
+                "發起人四位數代碼", type="password", max_chars=4
             )
             trip_date = st.date_input("出發日期", value=default_publish_date)
             trip_time = st.time_input("固定出發時間", value=time(8, 30))
@@ -229,8 +240,16 @@ def main():
             total_fare = st.number_input(
                 "整團總車資（元）", min_value=0, value=0, step=50
             )
-            driver_line_id = st.text_input("司機 LINE ID（Demo 請填假資料）")
-            st.caption("不要填電話或身分證號。車資高於提醒值會要求再確認。")
+            if publish_type == "司機可接行程":
+                driver_name = initiator_name
+                driver_line_id = st.text_input("司機 LINE ID（Demo 請填假資料）")
+            else:
+                driver_name = ""
+                driver_line_id = ""
+            st.caption(
+                "學生需求不需填司機資訊，司機可之後接單。"
+                "不要填電話或身分證號。"
+            )
             fare_confirmed = st.checkbox(
                 "若車資超過 "
                 + str(FARE_WARNING_LIMIT)
@@ -240,8 +259,15 @@ def main():
 
         if publish_clicked:
             trip_data = {
+                "trip_type": (
+                    "driver_trip"
+                    if publish_type == "司機可接行程"
+                    else "student_request"
+                ),
+                "initiator_name": initiator_name,
+                "initiator_code": initiator_code,
                 "driver_name": driver_name,
-                "driver_code": driver_code,
+                "driver_code": initiator_code,
                 "date": trip_date.isoformat(),
                 "time": trip_time.strftime("%H:%M"),
                 "start_place": start_place,
@@ -269,6 +295,9 @@ def main():
 
     with search_tab:
         st.subheader("用一句話找行程")
+        if st.session_state.get("accept_success"):
+            st.success("✅ 司機接單成功！")
+            st.caption("已接下行程：" + st.session_state["accept_success"])
         if st.session_state.get("join_success"):
             st.success("✅ 加入共乘團成功！")
             st.caption("已加入行程：" + st.session_state["join_success"])
@@ -390,6 +419,42 @@ def main():
                 for trip in results:
                     with st.container(border=True):
                         display_trip(trip, conditions=last_conditions)
+                        if (
+                            trip.get("trip_type") == "student_request"
+                            and not trip.get("driver_name")
+                            and user_name
+                            and user_code
+                        ):
+                            if st.button(
+                                "司機接單",
+                                key="accept_" + trip["trip_id"],
+                            ):
+                                st.session_state["accepting_trip_id"] = trip["trip_id"]
+                                st.rerun()
+
+                            if st.session_state.get("accepting_trip_id") == trip["trip_id"]:
+                                accept_line_id = st.text_input(
+                                    "司機接單用 LINE ID（Demo 可填假資料）",
+                                    key="accept_line_id_" + trip["trip_id"],
+                                )
+                                if st.button(
+                                    "確認接單",
+                                    key="confirm_accept_" + trip["trip_id"],
+                                ):
+                                    _, accept_message = accept_trip(
+                                        trip["trip_id"],
+                                        user_name,
+                                        user_code,
+                                        accept_line_id,
+                                    )
+                                    if accept_message == "司機接單成功。":
+                                        st.session_state.pop(
+                                            "accepting_trip_id", None
+                                        )
+                                        st.session_state["accept_success"] = trip["trip_id"]
+                                        st.rerun()
+                                    else:
+                                        st.error(accept_message)
                         if st.button(
                             "加入此團",
                             key="join_" + trip["trip_id"],

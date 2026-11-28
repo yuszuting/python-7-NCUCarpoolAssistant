@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from trip_data import (
+    accept_trip,
     calculate_fare_per_member,
     calculate_departure_time,
     cancel_trip,
@@ -159,6 +160,35 @@ class TripDataTests(unittest.TestCase):
         self.assertTrue(verify_user_identity(trips, "測試乘客", "5678"))
         self.assertFalse(verify_user_identity(trips, "測試乘客", "0000"))
         self.assertFalse(verify_user_identity(trips, "其他人", "5678"))
+
+    def test_student_request_can_be_accepted_by_driver(self):
+        trip_data = {
+            "trip_type": "student_request",
+            "initiator_name": "測試學生",
+            "initiator_code": "1111",
+            "date": "2026-12-01",
+            "time": "08:30",
+            "start_place": "中大正門",
+            "destination": "桃園高鐵站",
+            "capacity": 3,
+            "total_fare": 100,
+        }
+        trips = create_trip([], trip_data, now=self.now)
+        save_trips(trips, self.file_path)
+
+        _, message = accept_trip(
+            trips[0]["trip_id"],
+            "測試司機",
+            "1234",
+            "fake_driver_line",
+            self.file_path,
+            self.now,
+        )
+        self.assertEqual(message, "司機接單成功。")
+
+        saved_trip = load_trips(self.file_path)[0]
+        self.assertEqual(saved_trip["driver_name"], "測試司機")
+        self.assertEqual(saved_trip["driver_line_id"], "fake_driver_line")
 
 
 if __name__ == "__main__":

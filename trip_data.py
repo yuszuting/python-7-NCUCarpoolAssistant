@@ -72,11 +72,20 @@ def validate_trip(trip_data, now=None):
     if now is None:
         now = taiwan_now()
 
-    required_fields = [
-        ("driver_name", "司機姓名"),
-        ("start_place", "出發地點"),
-        ("destination", "目的地"),
-    ]
+    trip_type = trip_data.get("trip_type", "driver_trip")
+    initiator_name = trip_data.get(
+        "initiator_name", trip_data.get("driver_name", "")
+    )
+    if trip_type not in ("student_request", "driver_trip"):
+        return "發起類型不正確。"
+    if not str(initiator_name).strip():
+        return "發起人姓名不能空白。"
+    if not str(trip_data.get("start_place", "")).strip():
+        return "出發地點不能空白。"
+    if not str(trip_data.get("destination", "")).strip():
+        return "目的地不能空白。"
+
+    required_fields = [("start_place", "出發地點"), ("destination", "目的地")]
     for field_name, label in required_fields:
         if not str(trip_data.get(field_name, "")).strip():
             return label + "不能空白。"
@@ -84,8 +93,11 @@ def validate_trip(trip_data, now=None):
     if trip_data.get("destination") not in DESTINATIONS:
         return "目的地請選擇中壢火車站或桃園高鐵站。"
 
-    if not valid_code(str(trip_data.get("driver_code", ""))):
-        return "司機操作代碼必須是四位數字。"
+    initiator_code = str(
+        trip_data.get("initiator_code", trip_data.get("driver_code", ""))
+    )
+    if not valid_code(initiator_code):
+        return "發起人操作代碼必須是四位數字。"
 
     try:
         trip_date = date.fromisoformat(str(trip_data.get("date", "")))
@@ -110,8 +122,9 @@ def validate_trip(trip_data, now=None):
         return "可搭人數至少要是 1。"
     if total_fare < 0:
         return "總車資不能小於 0。"
-    if not str(trip_data.get("driver_line_id", "")).strip():
-        return "請填入司機 LINE ID，Demo 請使用假資料。"
+    if trip_type == "driver_trip":
+        if not str(trip_data.get("driver_line_id", "")).strip():
+            return "司機行程請填入司機 LINE ID，Demo 請使用假資料。"
 
     return ""
 
@@ -122,11 +135,33 @@ def create_trip(trips, trip_data, now=None):
     if error_message:
         raise ValueError(error_message)
 
+    trip_type = trip_data.get("trip_type", "driver_trip")
+    initiator_name = trip_data.get(
+        "initiator_name", trip_data.get("driver_name", "")
+    ).strip()
+    initiator_code = str(
+        trip_data.get("initiator_code", trip_data.get("driver_code", ""))
+    )
+
+    if trip_type == "driver_trip":
+        driver_name = trip_data.get("driver_name", initiator_name).strip()
+        driver_code_hash = hash_code(
+            str(trip_data.get("driver_code", initiator_code))
+        )
+        driver_line_id = trip_data["driver_line_id"].strip()
+    else:
+        driver_name = ""
+        driver_code_hash = ""
+        driver_line_id = ""
+
     new_trip = {
         "trip_id": make_trip_id(trips),
-        "driver_name": trip_data["driver_name"].strip(),
-        "driver_code_hash": hash_code(trip_data["driver_code"]),
-        "driver_line_id": trip_data["driver_line_id"].strip(),
+        "trip_type": trip_type,
+        "initiator_name": initiator_name,
+        "initiator_code_hash": hash_code(initiator_code),
+        "driver_name": driver_name,
+        "driver_code_hash": driver_code_hash,
+        "driver_line_id": driver_line_id,
         "date": str(trip_data["date"]),
         "time": str(trip_data["time"])[:5],
         "start_place": trip_data["start_place"].strip(),
@@ -264,8 +299,10 @@ def join_trip(trip_id, student_name, code, file_path=DATA_FILE, now=None):
         if trip["status"] != "open":
             save_trips(trips, file_path)
             return trips, "這個共乘團已取消或過期，不能加入。"
-        if trip["driver_name"] == student_name:
+        if trip.get("driver_name") == student_name:
             return trips, "司機不能以乘客身分加入自己的共乘團。"
+        if trip.get("initiator_name") == student_name:
+            return trips, "發起人不能以乘客身分加入自己的共乘團。"
         for member in trip["members"]:
             if member["name"] == student_name:
                 return trips, "你已經加入這個共乘團。"
@@ -302,6 +339,40 @@ def leave_trip(trip_id, student_name, code, file_path=DATA_FILE):
     return trips, "找不到這個共乘團。"
 
 
+def accept_trip(trip_id, driver_name, driver_code, driver_line_id,
+               file_path=DATA_FILE, now=None):
+    """司機接下學生發起的需求行程。"""
+    driver_name = driver_name.strip()
+    driver_line_id = driver_line_id.strip()
+    if not driver_name:
+        return load_trips(file_path), "請輸入司機姓名。"
+    if not valid_code(driver_code):
+        return load_trips(file_path), "司機操作代碼必須是四位數字。"
+    if not driver_line_id:
+        return load_trips(file_path), "請輸入司機 LINE ID，Demo 請使用假資料。"
+
+    trips = expire_old_trips(load_trips(file_path), now)
+    for trip in trips:
+        if trip["trip_id"] != trip_id:
+            continue
+        if trip.get("status") != "open":
+            return trips, "這個共乘需求已取消或過期。"
+        if trip.get("trip_type") != "student_request":
+            return trips, "這個行程不是等待司機接單的學生需求。"
+        if trip.get("driver_name"):
+            return trips, "這個共乘需求已經有司機接單。"
+        if trip.get("initiator_name") == driver_name:
+            return trips, "學生發起人不能接自己的需求。"
+
+        trip["trip_type"] = "accepted_request"
+        trip["driver_name"] = driver_name
+        trip["driver_code_hash"] = hash_code(driver_code)
+        trip["driver_line_id"] = driver_line_id
+        save_trips(trips, file_path)
+        return trips, "司機接單成功。"
+    return trips, "找不到這個共乘需求。"
+
+
 def cancel_trip(trip_id, driver_code, reason, file_path=DATA_FILE, now=None):
     """驗證司機代碼後取消行程；有乘客時必須填原因。"""
     if not valid_code(driver_code):
@@ -314,8 +385,11 @@ def cancel_trip(trip_id, driver_code, reason, file_path=DATA_FILE, now=None):
     for trip in trips:
         if trip["trip_id"] != trip_id:
             continue
-        if trip["driver_code_hash"] != hash_code(driver_code):
-            return trips, "司機操作代碼不正確。"
+        owner_hash = trip.get("initiator_code_hash")
+        if trip.get("trip_type") == "driver_trip":
+            owner_hash = trip.get("driver_code_hash", owner_hash)
+        if owner_hash != hash_code(driver_code):
+            return trips, "發起人或司機操作代碼不正確。"
         trip_datetime = datetime.strptime(
             trip["date"] + " " + trip["time"], "%Y-%m-%d %H:%M"
         ).replace(tzinfo=TAIWAN_TIMEZONE)
@@ -336,7 +410,9 @@ def get_user_trips(trips, user_name):
     driver_trips = []
     member_trips = []
     for trip in trips:
-        if trip["driver_name"] == user_name:
+        if trip.get("initiator_name") == user_name:
+            driver_trips.append(trip)
+        elif trip.get("driver_name") == user_name:
             driver_trips.append(trip)
         for member in trip["members"]:
             if member["name"] == user_name:
@@ -353,8 +429,13 @@ def verify_user_identity(trips, user_name, code):
     code_hash = hash_code(code)
     for trip in trips:
         if (
-            trip["driver_name"] == user_name
-            and trip["driver_code_hash"] == code_hash
+            trip.get("initiator_name") == user_name
+            and trip.get("initiator_code_hash") == code_hash
+        ):
+            return True
+        if (
+            trip.get("driver_name") == user_name
+            and trip.get("driver_code_hash") == code_hash
         ):
             return True
         for member in trip["members"]:
@@ -373,8 +454,13 @@ def delete_user_data(user_name, code, file_path=DATA_FILE):
     removed_count = 0
 
     for trip in trips:
-        if trip["driver_name"] == user_name:
-            if trip["driver_code_hash"] != hash_code(code):
+        if trip.get("initiator_name") == user_name:
+            if trip.get("initiator_code_hash") != hash_code(code):
+                return trips, "發起人操作代碼不正確，沒有刪除資料。"
+            removed_count += 1
+            continue
+        if trip.get("driver_name") == user_name:
+            if trip.get("driver_code_hash") != hash_code(code):
                 return trips, "司機操作代碼不正確，沒有刪除資料。"
             removed_count += 1
             continue
