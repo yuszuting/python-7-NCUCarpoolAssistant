@@ -259,7 +259,8 @@ def main():
                 "剛建立的行程編號："
                 + st.session_state["publish_success"]
             )
-        default_date = taiwan_now().date() + timedelta(days=1)
+        today = taiwan_now().date()
+        default_date = today + timedelta(days=1)
         default_publish_date = st.session_state.get("publish_date", default_date)
         default_publish_destination = st.session_state.get(
             "publish_destination", DESTINATIONS[0]
@@ -276,7 +277,11 @@ def main():
             initiator_code = st.text_input(
                 "發起人四位數代碼", type="password", max_chars=4
             )
-            trip_date = st.date_input("出發日期", value=default_publish_date)
+            trip_date = st.date_input(
+                "出發日期",
+                value=default_publish_date,
+                min_value=taiwan_now().date(),
+            )
             trip_time = st.time_input("固定出發時間", value=time(8, 30))
             start_place = st.text_input("出發地點", value="中大正門")
             destination = st.selectbox(
@@ -399,7 +404,11 @@ def main():
             suggested_date = today
 
         with st.form("search_form"):
-            selected_date = st.date_input("希望出發日期", value=suggested_date)
+            selected_date = st.date_input(
+                "希望出發日期",
+                value=suggested_date,
+                min_value=taiwan_now().date(),
+            )
             default_destination = saved_conditions.get("destination")
             if default_destination not in DESTINATIONS:
                 default_destination = DESTINATIONS[0]
