@@ -1,15 +1,14 @@
 # app.py
 # 網頁畫面：使用者看到的、按的東西都在這裡。
-# 「規則」放在 trip_data.py，「AI」放在 ai_helper.py，這個檔案只負責畫面。
+# 「規則」放在 trip_data.py，這個檔案只負責畫面。
 # 執行方式：python3 -m streamlit run app.py
 
 from datetime import date, datetime, timedelta
 
 import streamlit as st
 
-import ai_helper
 import trip_data
-from config import DATA_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
+from config import DATA_FILE, USER_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗")
 
@@ -173,10 +172,31 @@ def show_cancel_area(trip, name, now_text):
                 st.error(message)
 
 
+def check_login(name, code):
+    """
+    檢查側欄輸入的名字和代碼。通過就回傳名字；沒通過回傳 ""，
+    之後所有功能都會當作「還沒輸入名字」，所以不能發團、加入、留言。
+    """
+    if name == "" and code == "":
+        st.info("輸入名字和代碼，才能發團、加入和留言。")
+        return ""
+    users = trip_data.load_users(USER_FILE)
+    result = trip_data.login(users, name, code)
+    if result == "新使用者":
+        trip_data.save_users(users, USER_FILE)
+        st.success("歡迎！已記住「" + name + "」的代碼，下次請輸入同一組。")
+        return name
+    if result == "登入成功":
+        st.success("已登入：" + name)
+        return name
+    st.error(result)
+    return ""
+
+
 # ---------- 三個分頁 ----------
 
-def show_publish_page(trips, name, today_text, now_time, today_label, date_options):
-    """分頁 1：發起共乘團（可以用一句話讓 AI 填表，也可以自己選）。"""
+def show_publish_page(trips, name, today_text, now_time, date_options):
+    """分頁 1：用表單發起共乘團。"""
     # 先給每個選單預設值
     set_default("pub_date", date_options, date_options[0])
     set_default("pub_time", TIME_OPTIONS, "08:30")
@@ -185,30 +205,6 @@ def show_publish_page(trips, name, today_text, now_time, today_label, date_optio
     set_default("pub_start", place_options, places[0])
     set_default("pub_dest", place_options, LOCATIONS[len(LOCATIONS) - 1])
     set_default("pub_need", NEED_OPTIONS, NEED_OPTIONS[0])
-
-    st.subheader("✨ 一句話發團")
-    st.caption("例：12/1 早上8:30 正門到高鐵 缺2")
-    sentence = st.text_input("用一句話描述你要揪的團", key="trip_sentence")
-    if st.button("請 AI 幫我填表", key="ai_trip"):
-        result = ai_helper.parse_trip_sentence(sentence, today_label, date_options, places)
-        if "error" in result:
-            st.warning(result["error"])
-        else:
-            # 把 AI 看懂的欄位填進下面的選單（看不懂的就不動）
-            if "date" in result:
-                st.session_state["pub_date"] = result["date"]
-            if "time" in result:
-                st.session_state["pub_time"] = result["time"]
-            if "start" in result:
-                st.session_state["pub_start"] = result["start"]
-            if "destination" in result:
-                st.session_state["pub_dest"] = result["destination"]
-            if "need" in result:
-                st.session_state["pub_need"] = result["need"]
-            note = "AI 已幫你填好下面的表單，請檢查後再按「發布」。"
-            if len(result["missing"]) > 0:
-                note = note + " AI 沒看懂：" + "、".join(result["missing"]) + "，請自己選。"
-            st.info(note)
 
     st.subheader("📝 發起共乘團")
     trip_date = st.selectbox("日期", date_options, key="pub_date", format_func=date_label)
@@ -239,33 +235,14 @@ def show_publish_page(trips, name, today_text, now_time, today_label, date_optio
             st.rerun()
 
 
-def show_search_page(trips, name, today_text, now_time, today_label, date_options):
-    """分頁 2：找共乘團（可以用一句話讓 AI 填條件，也可以自己選）。"""
+def show_search_page(trips, name, today_text, now_time, date_options):
+    """分頁 2：用日期、目的地和時間搜尋共乘團。"""
     set_default("search_date", date_options, date_options[0])
     places = trip_data.all_locations(trips)
     set_default("search_dest", places, LOCATIONS[len(LOCATIONS) - 1])
     set_default("search_time", TIME_OPTIONS, "08:30")
     if "search_range" not in st.session_state:
         st.session_state["search_range"] = DEFAULT_TIME_RANGE
-
-    st.subheader("✨ 一句話找團")
-    st.caption("例：12/1 要趕 9:30 的高鐵")
-    sentence = st.text_input("用一句話描述你要去哪、幾點", key="search_sentence")
-    if st.button("請 AI 幫我找", key="ai_search"):
-        result = ai_helper.parse_search_sentence(sentence, today_label, date_options, places)
-        if "error" in result:
-            st.warning(result["error"])
-        else:
-            if "date" in result:
-                st.session_state["search_date"] = result["date"]
-            if "destination" in result:
-                st.session_state["search_dest"] = result["destination"]
-            if "time" in result:
-                st.session_state["search_time"] = result["time"]
-            note = "AI 已幫你填好搜尋條件，結果在下面，可以再自己調整。"
-            if len(result["missing"]) > 0:
-                note = note + " AI 沒看懂：" + "、".join(result["missing"]) + "，請自己選。"
-            st.info(note)
 
     st.subheader("🔍 搜尋條件")
     search_date = st.selectbox("日期", date_options, key="search_date", format_func=date_label)
@@ -298,7 +275,7 @@ def show_search_page(trips, name, today_text, now_time, today_label, date_option
 def show_my_page(trips, name, now_text):
     """分頁 3：我發起的團（可以填車資）、我加入的團（可以退出），每團都有留言板。"""
     if name == "":
-        st.info("請先在左邊輸入你的名字。")
+        st.info("請先在左邊輸入名字和四位數代碼。")
         return
     if st.button("🔄 重新整理，看最新留言", key="refresh_my"):
         st.rerun()
@@ -360,21 +337,23 @@ def main():
     today_text = str(now)[:10]        # "2026-11-29 12:30:45.123" 取前 10 個字 → "2026-11-29"
     now_time = str(now)[11:16]        # 取第 12～16 個字 → "12:30"
     now_text = str(now)[5:16]         # 留言用的時間 → "11-29 12:30"
-    today_label = date_label(today_text)
     date_options = make_date_options()
 
     with st.sidebar:
         name = st.text_input("你的名字（Demo 請用假名）", key="user_name").strip()
-        st.caption("發團、加入、退出都會用這個名字。換一個名字，就可以假裝成另一位同學。")
+        code = st.text_input("四位數代碼（像簡單的密碼）", key="user_code", type="password", max_chars=4)
+        st.caption("第一次用這個名字時，網站會記住你的代碼；之後要輸入同一組代碼才能用。"
+                   "請不要用真的密碼。換一組名字和代碼，就可以假裝成另一位同學。")
+        name = check_login(name, code)    # 名字和代碼都對才會留下名字，不對就變成 ""
 
     show_message()
     trips = trip_data.load_trips(DATA_FILE)
 
     tab1, tab2, tab3 = st.tabs(["發起共乘", "找共乘", "我的共乘"])
     with tab1:
-        show_publish_page(trips, name, today_text, now_time, today_label, date_options)
+        show_publish_page(trips, name, today_text, now_time, date_options)
     with tab2:
-        show_search_page(trips, name, today_text, now_time, today_label, date_options)
+        show_search_page(trips, name, today_text, now_time, date_options)
     with tab3:
         show_my_page(trips, name, now_text)
 

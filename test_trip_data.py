@@ -138,4 +138,16 @@ assert trip_data.leave_trip(cancel_list, g["trip_id"], "阿華") == "退出成�
 assert trip_data.is_cancelled({"organizer": "舊資料"}) == False                                 # 舊資料沒有 cancelled 欄位
 print("✓ 取消共乘正確")
 
+# 13. 名字 + 四位數代碼
+users = {}
+assert trip_data.valid_code("1234") and not trip_data.valid_code("12a4") and not trip_data.valid_code("123")
+assert trip_data.login(users, "阿華", "1234") == "新使用者"          # 第一次：記住代碼
+assert users == {"阿華": "1234"}
+assert trip_data.login(users, "阿華", "1234") == "登入成功"
+assert trip_data.login(users, "阿華", "9999") != "登入成功"          # 別人打阿華的名字，但代碼不對
+assert trip_data.login(users, "阿華", "12") != "登入成功"            # 不是 4 個數字
+assert trip_data.login(users, "", "1234") != "登入成功"
+assert users == {"阿華": "1234"}                                     # 錯的代碼不會蓋掉原本的
+print("✓ 名字和代碼檢查正確（冒用別人名字會被擋）")
+
 print("全部測試通過！")

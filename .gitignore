@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .env
 trips.json
+trips_*.json
+users.json

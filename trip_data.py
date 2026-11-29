@@ -44,6 +44,50 @@ def save_trips(trips, path):
         json.dump(trips, f, ensure_ascii=False, indent=2)
 
 
+# ---------- 名字與四位數代碼 ----------
+# 網站沒有真正的登入，用「名字 + 四位數代碼」證明你就是你，避免別人打你的名字冒用你。
+# users 是一個 dict，例如 {"阿華": "1234", "小明": "5678"}，存在 users.json。
+
+def load_users(path):
+    """讀取所有人的代碼，回傳 dict。檔案還不存在就回傳空 dict。"""
+    if not os.path.exists(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as f:
+        users = json.load(f)
+    return users
+
+
+def save_users(users, path):
+    """把所有人的代碼寫回檔案。"""
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(users, f, ensure_ascii=False, indent=2)
+
+
+def valid_code(code):
+    """代碼是不是剛好 4 個數字。"""
+    return len(code) == 4 and code.isdigit()
+
+
+def login(users, name, code):
+    """
+    檢查名字和代碼。
+    - 第一次用這個名字：記住它的代碼，回傳 "新使用者"（呼叫的地方要記得存檔）
+    - 名字用過、代碼也對：回傳 "登入成功"
+    - 其他情況：回傳錯誤原因
+    """
+    name = name.strip()
+    if name == "":
+        return "請輸入名字。"
+    if not valid_code(code):
+        return "代碼要是 4 個數字。"
+    if name not in users:
+        users[name] = code
+        return "新使用者"
+    if users[name] != code:
+        return "這個名字已經有人用了，代碼不對。"
+    return "登入成功"
+
+
 # ---------- 時間的小工具 ----------
 
 def time_to_minutes(time_text):
@@ -177,7 +221,7 @@ def make_trip_id(trips):
 def check_trip(organizer, date, time, start, destination, need, today, now_time):
     """檢查發團資料。沒問題回傳空字串 ""，有問題回傳中文錯誤訊息。"""
     if organizer.strip() == "":
-        return "請先在左邊輸入你的名字。"
+        return "請先在左邊輸入名字和四位數代碼。"
     start = start.strip()
     destination = destination.strip()
     if start == "" or destination == "":
@@ -228,7 +272,7 @@ def join_trip(trips, trip_id, name):
     """加入共乘團。成功回傳 "加入成功"，失敗回傳原因。"""
     name = name.strip()
     if name == "":
-        return "請先在左邊輸入你的名字。"
+        return "請先在左邊輸入名字和四位數代碼。"
     trip = find_trip(trips, trip_id)
     if trip is None:
         return "找不到這個共乘團。"

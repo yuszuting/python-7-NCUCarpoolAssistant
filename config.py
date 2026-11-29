@@ -24,3 +24,6 @@ MAX_MESSAGE_LENGTH = 200
 
 # 資料存在哪個檔案。
 DATA_FILE = "trips.json"
+
+# 每個名字對應的四位數代碼存在這裡（Demo 用，代碼沒有加密，請不要用真的密碼）。
+USER_FILE = "users.json"
