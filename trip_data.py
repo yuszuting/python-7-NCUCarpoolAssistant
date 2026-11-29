@@ -369,9 +369,10 @@ def add_message(trips, trip_id, name, text, now_text):
 
 # ---------- 搜尋與列表 ----------
 
-def search_trips(trips, date, destination, want_time, time_range, today, now_time):
+def search_trips(trips, date, destination, want_time, time_range, today, now_time, start=""):
     """
-    找出「同一天、同目的地、時間相差在 time_range 分鐘內」的團。
+    找出同一天、同目的地、時間相差在範圍內的團；start 有值時也比對出發地。
+    start 預設空字串，代表不限制出發地。
     還有名額的排前面（時間越接近越前面），額滿的排最後。
     """
     open_trips = []
@@ -384,6 +385,8 @@ def search_trips(trips, date, destination, want_time, time_range, today, now_tim
         if is_past(trip, today, now_time) or is_cancelled(trip):
             continue
         if trip["date"] != date or trip["destination"] != destination:
+            continue
+        if start != "" and trip["start"] != start:
             continue
         difference = time_to_minutes(trip["time"]) - want
         if difference < 0:

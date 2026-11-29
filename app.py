@@ -239,6 +239,8 @@ def show_search_page(trips, name, today_text, now_time, date_options):
     """分頁 2：用日期、目的地和時間搜尋共乘團。"""
     set_default("search_date", date_options, date_options[0])
     places = trip_data.all_locations(trips)
+    start_options = [""] + places
+    set_default("search_start", start_options, "")
     set_default("search_dest", places, LOCATIONS[len(LOCATIONS) - 1])
     set_default("search_time", TIME_OPTIONS, "08:30")
     if "search_range" not in st.session_state:
@@ -246,13 +248,14 @@ def show_search_page(trips, name, today_text, now_time, date_options):
 
     st.subheader("🔍 搜尋條件")
     search_date = st.selectbox("日期", date_options, key="search_date", format_func=date_label)
+    search_start = st.selectbox("出發地（選填；留白表示不限）", start_options, key="search_start")
     destination = st.selectbox("目的地", places, key="search_dest")
     want_time = st.selectbox("大概幾點出發", TIME_OPTIONS, key="search_time")
     time_range = st.slider("可以接受前後差幾分鐘", 0, 120, step=10, key="search_range")
 
     # 條件一改，Streamlit 就會重新執行，結果自動更新，不用另外按搜尋
     results = trip_data.search_trips(trips, search_date, destination, want_time,
-                                     time_range, today_text, now_time)
+                                     time_range, today_text, now_time, search_start)
     st.write("找到 " + str(len(results)) + " 團（時間越接近越前面，額滿的排最後）")
     if len(results) == 0:
         st.info("這個時段還沒有人揪團，可以到「發起共乘」自己開一團！")
