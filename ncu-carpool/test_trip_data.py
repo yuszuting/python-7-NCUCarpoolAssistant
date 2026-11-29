@@ -1,0 +1,101 @@
+# test_trip_data.py
+# 不用開網頁，直接檢查 trip_data.py 的規則對不對。
+# 執行方式：python3 test_trip_data.py
+# assert 的意思是「這件事一定要成立」，不成立程式就會停下來，告訴你哪一行錯了。
+
+import trip_data
+
+TODAY = "2026-11-29"
+NOW = "12:00"
+
+# 1. 時間轉換
+assert trip_data.time_to_minutes("08:30") == 510
+assert trip_data.minutes_to_time(510) == "08:30"
+assert trip_data.minutes_to_time(5) == "00:05"
+assert len(trip_data.make_time_options()) == 144        # 一天 24 小時 × 每小時 6 個
+print("✓ 時間轉換正確")
+
+# 2. 發團檢查
+ok = trip_data.check_trip("小明", "LINE: demo", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 3, TODAY, NOW)
+assert ok == ""
+assert trip_data.check_trip("", "LINE: demo", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 3, TODAY, NOW) != ""
+assert trip_data.check_trip("小明", "", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 3, TODAY, NOW) != ""
+assert trip_data.check_trip("小明", "LINE: demo", "2026-12-01", "08:30", "中大正門", "中大正門", 3, TODAY, NOW) != ""
+assert trip_data.check_trip("小明", "LINE: demo", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 4, TODAY, NOW) != ""
+assert trip_data.check_trip("小明", "LINE: demo", "2026-11-28", "08:30", "中大正門", "桃園高鐵站", 3, TODAY, NOW) != ""
+assert trip_data.check_trip("小明", "LINE: demo", TODAY, "11:00", "中大正門", "桃園高鐵站", 3, TODAY, NOW) != ""
+print("✓ 發團檢查正確（空白、地點相同、超過 4 人、日期或時間已過都會擋）")
+
+# 3. 建立共乘團，編號自動加 1
+trips = []
+first = trip_data.create_trip(trips, "小明", "LINE: demo_ming", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 3)
+second = trip_data.create_trip(trips, "小美", "LINE: demo_mei", "2026-12-01", "08:50", "中大後門", "桃園高鐵站", 1)
+assert first["trip_id"] == "trip001" and second["trip_id"] == "trip002"
+assert first["members"] == [] and first["fare"] == 0
+print("✓ 建立共乘團正確")
+
+# 4. 加入與額滿
+assert trip_data.join_trip(trips, "trip001", "小明") != "加入成功"      # 發起人不能加入自己的團
+assert trip_data.join_trip(trips, "trip001", "阿華") == "加入成功"
+assert trip_data.join_trip(trips, "trip001", "阿華") != "加入成功"      # 不能重複加入
+assert trip_data.join_trip(trips, "trip001", "小芬") == "加入成功"
+assert trip_data.join_trip(trips, "trip001", "小強") == "加入成功"
+assert trip_data.is_full(first)
+assert trip_data.people_count(first) == 4                              # 發起人 + 3 人
+assert trip_data.join_trip(trips, "trip001", "小志") != "加入成功"      # 額滿
+print("✓ 加入、重複加入、額滿都正確")
+
+# 5. 退出
+assert trip_data.leave_trip(trips, "trip001", "小芬") == "退出成功"
+assert trip_data.remaining_seats(first) == 1
+assert trip_data.leave_trip(trips, "trip001", "小芬") != "退出成功"     # 已經不在團裡
+print("✓ 退出後名額恢復")
+
+# 6. 車資：所有人平分（包含發起人），零頭由發起人多付
+assert trip_data.set_fare(trips, "trip001", "阿華", 600) != "車資已更新"   # 只有發起人能填
+assert trip_data.set_fare(trips, "trip001", "小明", 0) != "車資已更新"     # 要大於 0
+assert trip_data.set_fare(trips, "trip001", "小明", 600) == "車資已更新"
+assert trip_data.split_fare(first) == {"each": 200, "extra": 0}           # 600 元 ÷ 3 人
+trip_data.join_trip(trips, "trip001", "小芬")
+assert trip_data.split_fare(first) == {"each": 150, "extra": 0}           # 600 元 ÷ 4 人
+first["fare"] = 100
+assert trip_data.split_fare(first) == {"each": 25, "extra": 0}
+second["fare"] = 100
+trip_data.join_trip(trips, "trip002", "阿華")
+assert trip_data.split_fare(second) == {"each": 50, "extra": 0}
+third = trip_data.create_trip(trips, "小王", "LINE: demo_wang", "2026-12-01", "09:00", "中大正門", "桃園高鐵站", 2)
+trip_data.join_trip(trips, "trip003", "甲")
+trip_data.join_trip(trips, "trip003", "乙")
+third["fare"] = 100
+assert trip_data.split_fare(third) == {"each": 33, "extra": 1}           # 100 ÷ 3 = 33 餘 1
+print("✓ 車資平分正確（發起人也要付）")
+
+# 7. 搜尋：時間範圍內、依時間差排序、額滿排最後
+search_list = []
+a = trip_data.create_trip(search_list, "A", "x", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 2)   # 差 15 分
+b = trip_data.create_trip(search_list, "B", "x", "2026-12-01", "08:50", "中大正門", "桃園高鐵站", 2)   # 差 5 分
+c = trip_data.create_trip(search_list, "C", "x", "2026-12-01", "08:40", "中大正門", "桃園高鐵站", 1)   # 差 5 分，但會額滿
+d = trip_data.create_trip(search_list, "D", "x", "2026-12-01", "10:00", "中大正門", "桃園高鐵站", 2)   # 差 75 分
+trip_data.join_trip(search_list, c["trip_id"], "某人")
+found = trip_data.search_trips(search_list, "2026-12-01", "桃園高鐵站", "08:45", 30, TODAY, NOW)
+ids = []
+for trip in found:
+    ids.append(trip["organizer"])
+assert ids == ["B", "A", "C"], ids          # 有名額的依時間差排，額滿的 C 排最後，D 太遠不出現
+assert trip_data.search_trips(search_list, "2026-12-01", "中壢火車站", "08:45", 30, TODAY, NOW) == []
+assert len(trip_data.upcoming_trips(search_list, TODAY, NOW)) == 3   # 額滿的 C 不列出
+print("✓ 搜尋正確")
+
+# 8. 已經出發的團不會出現
+assert trip_data.search_trips(search_list, "2026-12-01", "桃園高鐵站", "08:45", 30, "2026-12-02", NOW) == []
+assert trip_data.search_trips(search_list, "2026-12-01", "桃園高鐵站", "08:45", 30, "2026-12-01", "08:35") != []
+print("✓ 過期的團不會出現在搜尋結果")
+
+# 9. 我的共乘
+mine = trip_data.my_trips(trips, "阿華")
+assert len(mine["organized"]) == 0 and len(mine["joined"]) == 2
+mine = trip_data.my_trips(trips, "小明")
+assert len(mine["organized"]) == 1
+print("✓ 我的共乘正確")
+
+print("全部測試通過！")

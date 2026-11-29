@@ -1,0 +1,292 @@
+# trip_data.py
+# 共乘團的「規則」都寫在這裡：讀寫檔案、檢查資料、加入、退出、搜尋、算車資。
+# 這裡的函式不碰網頁畫面，所以可以單獨測試（見 test_trip_data.py）。
+#
+# 一筆共乘團（trip）是一個 dict，長這樣：
+# {
+#     "trip_id": "trip001",          # 編號
+#     "organizer": "陳小明",          # 發起人
+#     "contact": "LINE: demo_ming",  # 發起人聯絡方式（加入後才看得到）
+#     "date": "2026-12-01",          # 出發日期
+#     "time": "08:30",               # 出發時間
+#     "start": "中大正門",            # 出發地
+#     "destination": "桃園高鐵站",     # 目的地
+#     "need": 3,                     # 還缺幾人（不含發起人）
+#     "fare": 0,                     # Uber 總車資，還沒填是 0
+#     "members": ["林小華"]           # 已加入的人
+# }
+
+import json
+import os
+
+from config import LOCATIONS, MAX_PEOPLE
+
+
+# ---------- 讀寫檔案 ----------
+
+def load_trips(path):
+    """讀取所有共乘團，回傳一個 list。檔案還不存在就回傳空 list。"""
+    if not os.path.exists(path):
+        return []
+    with open(path, "r", encoding="utf-8") as f:
+        trips = json.load(f)
+    return trips
+
+
+def save_trips(trips, path):
+    """把所有共乘團寫回檔案。"""
+    with open(path, "w", encoding="utf-8") as f:
+        # ensure_ascii=False：中文才不會變成 中 這種符號
+        # indent=2：存檔時排整齊，打開檔案比較好讀
+        json.dump(trips, f, ensure_ascii=False, indent=2)
+
+
+# ---------- 時間的小工具 ----------
+
+def time_to_minutes(time_text):
+    """把 "08:30" 轉成從 0 點開始算的分鐘數：8*60+30 = 510。"""
+    parts = time_text.split(":")
+    return int(parts[0]) * 60 + int(parts[1])
+
+
+def minutes_to_time(minutes):
+    """把 510 轉回 "08:30"。"""
+    hour = minutes // 60
+    minute = minutes % 60
+    hour_text = str(hour)
+    minute_text = str(minute)
+    if hour < 10:
+        hour_text = "0" + hour_text
+    if minute < 10:
+        minute_text = "0" + minute_text
+    return hour_text + ":" + minute_text
+
+
+def make_time_options():
+    """產生時間選單：00:00、00:10、00:20……23:50，每 10 分鐘一個。"""
+    options = []
+    for minutes in range(0, 24 * 60, 10):
+        options.append(minutes_to_time(minutes))
+    return options
+
+
+def is_past(trip, today, now_time):
+    """這團是不是已經出發了？today 是 "2026-11-29"，now_time 是 "12:30"。"""
+    # 日期和時間都是固定格式的字串，可以直接用 < 比較先後
+    if trip["date"] < today:
+        return True
+    if trip["date"] == today and trip["time"] <= now_time:
+        return True
+    return False
+
+
+# ---------- 排序 ----------
+
+def sort_trips(trips, keys):
+    """
+    依照 keys 由小到大排序 trips，回傳新的 list。
+    keys[0] 是 trips[0] 的排序依據，keys[1] 是 trips[1] 的……以此類推。
+    做法：一筆一筆拿出來，插到已經排好的 list 裡正確的位置（插入排序）。
+    """
+    sorted_trips = []
+    sorted_keys = []
+    for i in range(len(trips)):
+        position = len(sorted_keys)          # 預設放在最後面
+        for j in range(len(sorted_keys)):
+            if keys[i] < sorted_keys[j]:     # 找到第一個比它大的，就插在那裡
+                position = j
+                break
+        sorted_keys.insert(position, keys[i])
+        sorted_trips.insert(position, trips[i])
+    return sorted_trips
+
+
+# ---------- 人數與車資 ----------
+
+def people_count(trip):
+    """目前這團總共幾個人：發起人 1 人 + 已加入的人。"""
+    return 1 + len(trip["members"])
+
+
+def remaining_seats(trip):
+    """還剩幾個名額。"""
+    return trip["need"] - len(trip["members"])
+
+
+def is_full(trip):
+    """是不是已經額滿。"""
+    return remaining_seats(trip) <= 0
+
+
+def split_fare(trip):
+    """
+    算每個人要付多少錢。車上所有人（包含發起人）平分。
+    除不盡的零頭由發起人多付，因為是發起人叫車、付錢給 Uber。
+    例：100 元、3 人 → 每人 33 元，發起人多付 1 元。
+    回傳 dict：{"each": 每人金額, "extra": 發起人多付的零頭}。
+    """
+    count = people_count(trip)
+    each = trip["fare"] // count       # // 是整數除法：100 // 3 = 33
+    extra = trip["fare"] % count       # % 是餘數：100 % 3 = 1
+    return {"each": each, "extra": extra}
+
+
+# ---------- 建立共乘團 ----------
+
+def make_trip_id(trips):
+    """產生新的編號：找出目前最大的號碼再加 1，例如 trip001 → trip002。"""
+    biggest = 0
+    for trip in trips:
+        number = int(trip["trip_id"][4:])    # "trip007" 去掉前 4 個字 → 7
+        if number > biggest:
+            biggest = number
+    new_number = str(biggest + 1)
+    while len(new_number) < 3:               # 補 0 補到 3 位數
+        new_number = "0" + new_number
+    return "trip" + new_number
+
+
+def check_trip(organizer, contact, date, time, start, destination, need, today, now_time):
+    """檢查發團資料。沒問題回傳空字串 ""，有問題回傳中文錯誤訊息。"""
+    if organizer.strip() == "":
+        return "請先在左邊輸入你的名字。"
+    if contact.strip() == "":
+        return "請填聯絡方式，別人加入後才找得到你。"
+    if start not in LOCATIONS or destination not in LOCATIONS:
+        return "出發地和目的地請從選單裡選。"
+    if start == destination:
+        return "出發地和目的地不能一樣。"
+    if need < 1 or need > MAX_PEOPLE - 1:
+        return "還缺幾人要在 1 到 " + str(MAX_PEOPLE - 1) + " 之間（一團最多 " + str(MAX_PEOPLE) + " 人）。"
+    if date < today:
+        return "日期不能早於今天。"
+    if date == today and time <= now_time:
+        return "今天的出發時間要晚於現在。"
+    return ""
+
+
+def create_trip(trips, organizer, contact, date, time, start, destination, need):
+    """建立一筆共乘團並加進 trips。呼叫前要先用 check_trip() 檢查過。"""
+    new_trip = {
+        "trip_id": make_trip_id(trips),
+        "organizer": organizer.strip(),
+        "contact": contact.strip(),
+        "date": date,
+        "time": time,
+        "start": start,
+        "destination": destination,
+        "need": need,
+        "fare": 0,
+        "members": [],
+    }
+    trips.append(new_trip)
+    return new_trip
+
+
+# ---------- 找、加入、退出、填車資 ----------
+
+def find_trip(trips, trip_id):
+    """用編號找共乘團，找不到回傳 None。"""
+    for trip in trips:
+        if trip["trip_id"] == trip_id:
+            return trip
+    return None
+
+
+def join_trip(trips, trip_id, name):
+    """加入共乘團。成功回傳 "加入成功"，失敗回傳原因。"""
+    name = name.strip()
+    if name == "":
+        return "請先在左邊輸入你的名字。"
+    trip = find_trip(trips, trip_id)
+    if trip is None:
+        return "找不到這個共乘團。"
+    if name == trip["organizer"]:
+        return "你是這團的發起人，不用再加入。"
+    if name in trip["members"]:
+        return "你已經在這團裡了。"
+    if is_full(trip):
+        return "這團已經額滿了。"
+    trip["members"].append(name)
+    return "加入成功"
+
+
+def leave_trip(trips, trip_id, name):
+    """退出共乘團。成功回傳 "退出成功"，失敗回傳原因。"""
+    trip = find_trip(trips, trip_id)
+    if trip is None:
+        return "找不到這個共乘團。"
+    if name not in trip["members"]:
+        return "你不在這團裡。"
+    trip["members"].remove(name)
+    return "退出成功"
+
+
+def set_fare(trips, trip_id, name, fare):
+    """發起人填入 Uber 車資。成功回傳 "車資已更新"，失敗回傳原因。"""
+    trip = find_trip(trips, trip_id)
+    if trip is None:
+        return "找不到這個共乘團。"
+    if name != trip["organizer"]:
+        return "只有發起人可以填車資。"
+    if fare <= 0:
+        return "車資要大於 0 元。"
+    trip["fare"] = fare
+    return "車資已更新"
+
+
+# ---------- 搜尋與列表 ----------
+
+def search_trips(trips, date, destination, want_time, time_range, today, now_time):
+    """
+    找出「同一天、同目的地、時間相差在 time_range 分鐘內」的團。
+    還有名額的排前面（時間越接近越前面），額滿的排最後。
+    """
+    open_trips = []
+    open_keys = []
+    full_trips = []
+    full_keys = []
+    want = time_to_minutes(want_time)
+
+    for trip in trips:
+        if is_past(trip, today, now_time):
+            continue
+        if trip["date"] != date or trip["destination"] != destination:
+            continue
+        difference = time_to_minutes(trip["time"]) - want
+        if difference < 0:
+            difference = -difference          # 取絕對值
+        if difference > time_range:
+            continue
+        if is_full(trip):
+            full_trips.append(trip)
+            full_keys.append(difference)
+        else:
+            open_trips.append(trip)
+            open_keys.append(difference)
+
+    return sort_trips(open_trips, open_keys) + sort_trips(full_trips, full_keys)
+
+
+def upcoming_trips(trips, today, now_time):
+    """所有還沒出發、還有名額的團，依出發時間由早到晚排。"""
+    result = []
+    keys = []
+    for trip in trips:
+        if is_past(trip, today, now_time) or is_full(trip):
+            continue
+        result.append(trip)
+        keys.append(trip["date"] + " " + trip["time"])
+    return sort_trips(result, keys)
+
+
+def my_trips(trips, name):
+    """回傳 dict：{"organized": 我發起的團, "joined": 我加入的團}。"""
+    organized = []
+    joined = []
+    for trip in trips:
+        if trip["organizer"] == name:
+            organized.append(trip)
+        elif name in trip["members"]:
+            joined.append(trip)
+    return {"organized": organized, "joined": joined}
