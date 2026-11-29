@@ -9,7 +9,7 @@ import json
 import os
 import urllib.request
 
-from config import LOCATIONS, MAX_PEOPLE
+from config import MAX_PEOPLE
 from trip_data import minutes_to_time, time_to_minutes
 
 
@@ -80,9 +80,10 @@ def clean_time(value):
     return minutes_to_time(minutes)
 
 
-def parse_trip_sentence(text, today_label, date_options):
+def parse_trip_sentence(text, today_label, date_options, locations):
     """
     「一句話發團」：把一句話整理成發團表單的欄位。
+    locations 是目前選單裡所有的地點（預設地點 + 大家新增過的），AI 只能從裡面選。
     回傳 dict：能看懂的欄位放進去，看不懂的名稱放在 "missing" 這個 list 裡。
     出錯時回傳 {"error": "..."}。
     """
@@ -92,7 +93,7 @@ def parse_trip_sentence(text, today_label, date_options):
     system_prompt = (
         "你是中大共乘網站的表單助手。只回傳一個 JSON 物件，不要其他文字。\n"
         "欄位：date（YYYY-MM-DD）、time（HH:MM，24 小時制）、start、destination、need（還缺幾人，整數）。\n"
-        "start 和 destination 只能是這些地點之一：" + "、".join(LOCATIONS) + "。\n"
+        "start 和 destination 只能是這些地點之一：" + "、".join(locations) + "。\n"
         "口語對應：正門＝中大正門、後門＝中大後門、中壢車站＝中壢火車站、高鐵＝桃園高鐵站。\n"
         "今天是 " + today_label + "，時區是台灣。像 12/1 這種沒寫年份的日期，選今天之後最近的那天。\n"
         "句子裡沒提到、或看不懂的欄位，一律填 null，不要猜。"
@@ -117,13 +118,13 @@ def parse_trip_sentence(text, today_label, date_options):
         cleaned["missing"].append("時間")
 
     start = str(result.get("start"))
-    if start in LOCATIONS:
+    if start in locations:
         cleaned["start"] = start
     else:
         cleaned["missing"].append("出發地")
 
     destination = str(result.get("destination"))
-    if destination in LOCATIONS:
+    if destination in locations:
         cleaned["destination"] = destination
     else:
         cleaned["missing"].append("目的地")
@@ -137,7 +138,7 @@ def parse_trip_sentence(text, today_label, date_options):
     return cleaned
 
 
-def parse_search_sentence(text, today_label, date_options):
+def parse_search_sentence(text, today_label, date_options, locations):
     """
     「一句話找團」：把一句話整理成搜尋條件（日期、目的地、時間）。
     回傳格式和 parse_trip_sentence 一樣。
@@ -148,7 +149,7 @@ def parse_search_sentence(text, today_label, date_options):
     system_prompt = (
         "你是中大共乘網站的搜尋助手。只回傳一個 JSON 物件，不要其他文字。\n"
         "欄位：date（YYYY-MM-DD）、destination、time（HH:MM，24 小時制，想出發的時間）。\n"
-        "destination 只能是這些地點之一：" + "、".join(LOCATIONS) + "。\n"
+        "destination 只能是這些地點之一：" + "、".join(locations) + "。\n"
         "口語對應：正門＝中大正門、後門＝中大後門、中壢車站＝中壢火車站、高鐵＝桃園高鐵站。\n"
         "如果使用者只說要趕幾點的車（例如「趕 9:30 的高鐵」），time 就填那班車的時間，使用者會自己調整。\n"
         "今天是 " + today_label + "，時區是台灣。像 12/1 這種沒寫年份的日期，選今天之後最近的那天。\n"
@@ -167,7 +168,7 @@ def parse_search_sentence(text, today_label, date_options):
         cleaned["missing"].append("日期")
 
     destination = str(result.get("destination"))
-    if destination in LOCATIONS:
+    if destination in locations:
         cleaned["destination"] = destination
     else:
         cleaned["missing"].append("目的地")

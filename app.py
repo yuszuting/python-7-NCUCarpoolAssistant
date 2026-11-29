@@ -9,12 +9,13 @@ import streamlit as st
 
 import ai_helper
 import trip_data
-from config import DATA_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_PEOPLE
+from config import DATA_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗")
 
 WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
 TIME_OPTIONS = trip_data.make_time_options()     # 00:00、00:10……23:50
+NEW_PLACE = "➕ 其他地點（自己輸入）"              # 地點選單最後一個選項
 
 # 「還缺幾人」的選項：1 到 MAX_PEOPLE-1（一團最多 4 人，扣掉發起人自己）
 NEED_OPTIONS = []
@@ -60,11 +61,13 @@ def show_message():
 def show_trip(trip, show_private, want_time):
     """
     把一筆共乘團畫成一張卡片。
-    show_private：True 時顯示成員名單和發起人聯絡方式（只給團裡的人看）。
+    show_private：True 時顯示成員名單（只給團裡的人看）。
     want_time：使用者想出發的時間，有的話會顯示「早/晚幾分鐘」；不需要就傳 ""。
     """
     st.markdown("**" + date_label(trip["date"]) + "　" + trip["time"] + "　"
                 + trip["start"] + " → " + trip["destination"] + "**")
+    if trip_data.is_cancelled(trip):
+        st.error("🚫 這團已經被發起人取消")
 
     if want_time != "":
         difference = trip_data.time_to_minutes(trip["time"]) - trip_data.time_to_minutes(want_time)
@@ -100,7 +103,6 @@ def show_trip(trip, show_private, want_time):
             st.write("已加入：還沒有人")
         else:
             st.write("已加入：" + "、".join(trip["members"]))   # 用「、」把名字串起來
-        st.write("📞 發起人聯絡方式：" + trip["contact"])
 
 
 def join_area(trip, name, key_prefix):
@@ -118,28 +120,77 @@ def join_area(trip, name, key_prefix):
         message = trip_data.join_trip(trips, trip["trip_id"], name)
         if message == "加入成功":
             trip_data.save_trips(trips, DATA_FILE)
-            st.session_state["message"] = "加入成功！到「我的共乘」可以看到發起人的聯絡方式。"
+            st.session_state["message"] = "加入成功！到「我的共乘」可以和團員留言，討論集合地點。"
             st.rerun()                                     # 重新整理畫面，人數才會更新
         else:
             st.error(message)
 
 
+def show_chat(trip, name, now_text):
+    """團內留言板：顯示這團的留言，下面可以輸入新留言。只會在「我的共乘」出現，所以只有團裡的人看得到。"""
+    messages = trip_data.get_messages(trip)
+    with st.expander("💬 團內留言板（" + str(len(messages)) + " 則）", expanded=True):
+        if len(messages) == 0:
+            st.caption("還沒有留言。可以討論在哪裡集合、誰坐前座等等。")
+        for message in messages:
+            st.write("**" + message["name"] + "**　" + message["time"])
+            st.write(message["text"])
+
+        if trip_data.is_cancelled(trip):            # 取消的團只能看留言，不能再留
+            return
+
+        # st.form：按「送出」後才一起處理，clear_on_submit=True 會在送出後清空輸入框
+        with st.form("chat_form_" + trip["trip_id"], clear_on_submit=True):
+            text = st.text_input("留言（最多 " + str(MAX_MESSAGE_LENGTH) + " 字，請不要留電話等個資）",
+                                 key="chat_text_" + trip["trip_id"])
+            sent = st.form_submit_button("送出")
+        if sent:
+            latest = trip_data.load_trips(DATA_FILE)
+            result = trip_data.add_message(latest, trip["trip_id"], name, text, now_text)
+            if result == "留言成功":
+                trip_data.save_trips(latest, DATA_FILE)
+                st.rerun()
+            else:
+                st.error(result)
+
+
+def show_cancel_area(trip, name, now_text):
+    """發起人取消這團的區塊。要先勾選確認，避免不小心按到。"""
+    with st.expander("🚫 取消這團"):
+        reason = st.text_input("取消原因（選填，會通知團裡的人）", key="cancel_reason_" + trip["trip_id"])
+        confirm = st.checkbox("我確定要取消（取消後不能復原）", key="cancel_confirm_" + trip["trip_id"])
+        if st.button("取消共乘", key="cancel_" + trip["trip_id"]):
+            if not confirm:
+                st.error("請先勾選「我確定要取消」。")
+                return
+            latest = trip_data.load_trips(DATA_FILE)
+            message = trip_data.cancel_trip(latest, trip["trip_id"], name, reason, now_text)
+            if message == "已取消":
+                trip_data.save_trips(latest, DATA_FILE)
+                st.session_state["message"] = "已取消這團，團裡的人會在留言板看到通知。"
+                st.rerun()
+            else:
+                st.error(message)
+
+
 # ---------- 三個分頁 ----------
 
-def show_publish_page(name, today_text, now_time, today_label, date_options):
+def show_publish_page(trips, name, today_text, now_time, today_label, date_options):
     """分頁 1：發起共乘團（可以用一句話讓 AI 填表，也可以自己選）。"""
     # 先給每個選單預設值
     set_default("pub_date", date_options, date_options[0])
     set_default("pub_time", TIME_OPTIONS, "08:30")
-    set_default("pub_start", LOCATIONS, LOCATIONS[0])
-    set_default("pub_dest", LOCATIONS, LOCATIONS[len(LOCATIONS) - 1])
+    places = trip_data.all_locations(trips)          # 預設地點 + 大家新增過的地點
+    place_options = places + [NEW_PLACE]             # 選單最後加上「其他地點」
+    set_default("pub_start", place_options, places[0])
+    set_default("pub_dest", place_options, LOCATIONS[len(LOCATIONS) - 1])
     set_default("pub_need", NEED_OPTIONS, NEED_OPTIONS[0])
 
     st.subheader("✨ 一句話發團")
     st.caption("例：12/1 早上8:30 正門到高鐵 缺2")
     sentence = st.text_input("用一句話描述你要揪的團", key="trip_sentence")
     if st.button("請 AI 幫我填表", key="ai_trip"):
-        result = ai_helper.parse_trip_sentence(sentence, today_label, date_options)
+        result = ai_helper.parse_trip_sentence(sentence, today_label, date_options, places)
         if "error" in result:
             st.warning(result["error"])
         else:
@@ -162,21 +213,26 @@ def show_publish_page(name, today_text, now_time, today_label, date_options):
     st.subheader("📝 發起共乘團")
     trip_date = st.selectbox("日期", date_options, key="pub_date", format_func=date_label)
     trip_time = st.selectbox("出發時間", TIME_OPTIONS, key="pub_time")
-    start = st.selectbox("出發地", LOCATIONS, key="pub_start")
-    destination = st.selectbox("目的地", LOCATIONS, key="pub_dest")
+    start = st.selectbox("出發地", place_options, key="pub_start")
+    if start == NEW_PLACE:                           # 選了「其他地點」，才出現輸入框
+        start = st.text_input("輸入出發地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）", key="pub_start_new")
+    destination = st.selectbox("目的地", place_options, key="pub_dest")
+    if destination == NEW_PLACE:
+        destination = st.text_input("輸入目的地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）", key="pub_dest_new")
+    st.caption("選單裡找不到才用「其他地點」。新增的地點會出現在大家的選單裡；選單已經有的請直接選，避免同一個地方有兩種寫法。")
     need = st.selectbox("還缺幾人（一團最多 " + str(MAX_PEOPLE) + " 人，包含你）",
                         NEED_OPTIONS, key="pub_need")
-    contact = st.text_input("你的聯絡方式（Demo 請用假資料，例如 LINE: demo_amy）", key="pub_contact")
-    st.caption("湊到人之後，由你（發起人）叫 Uber，叫車後再到「我的共乘」填車資，網站會幫大家算好每人付多少。")
+    st.caption("不用留聯絡方式：大家在「我的共乘」的團內留言板討論就好。"
+               "湊到人之後由你（發起人）叫 Uber，叫車後再填車資，網站會幫大家算好每人付多少。")
 
     if st.button("發布", key="publish", type="primary"):
-        error = trip_data.check_trip(name, contact, trip_date, trip_time, start,
+        error = trip_data.check_trip(name, trip_date, trip_time, start,
                                      destination, need, today_text, now_time)
         if error != "":
             st.error(error)
         else:
             trips = trip_data.load_trips(DATA_FILE)
-            new_trip = trip_data.create_trip(trips, name, contact, trip_date, trip_time,
+            new_trip = trip_data.create_trip(trips, name, trip_date, trip_time,
                                              start, destination, need)
             trip_data.save_trips(trips, DATA_FILE)
             st.session_state["message"] = "發布成功！編號 " + new_trip["trip_id"] + "，到「找共乘」就看得到。"
@@ -186,7 +242,8 @@ def show_publish_page(name, today_text, now_time, today_label, date_options):
 def show_search_page(trips, name, today_text, now_time, today_label, date_options):
     """分頁 2：找共乘團（可以用一句話讓 AI 填條件，也可以自己選）。"""
     set_default("search_date", date_options, date_options[0])
-    set_default("search_dest", LOCATIONS, LOCATIONS[len(LOCATIONS) - 1])
+    places = trip_data.all_locations(trips)
+    set_default("search_dest", places, LOCATIONS[len(LOCATIONS) - 1])
     set_default("search_time", TIME_OPTIONS, "08:30")
     if "search_range" not in st.session_state:
         st.session_state["search_range"] = DEFAULT_TIME_RANGE
@@ -195,7 +252,7 @@ def show_search_page(trips, name, today_text, now_time, today_label, date_option
     st.caption("例：12/1 要趕 9:30 的高鐵")
     sentence = st.text_input("用一句話描述你要去哪、幾點", key="search_sentence")
     if st.button("請 AI 幫我找", key="ai_search"):
-        result = ai_helper.parse_search_sentence(sentence, today_label, date_options)
+        result = ai_helper.parse_search_sentence(sentence, today_label, date_options, places)
         if "error" in result:
             st.warning(result["error"])
         else:
@@ -212,7 +269,7 @@ def show_search_page(trips, name, today_text, now_time, today_label, date_option
 
     st.subheader("🔍 搜尋條件")
     search_date = st.selectbox("日期", date_options, key="search_date", format_func=date_label)
-    destination = st.selectbox("目的地", LOCATIONS, key="search_dest")
+    destination = st.selectbox("目的地", places, key="search_dest")
     want_time = st.selectbox("大概幾點出發", TIME_OPTIONS, key="search_time")
     time_range = st.slider("可以接受前後差幾分鐘", 0, 120, step=10, key="search_range")
 
@@ -238,11 +295,13 @@ def show_search_page(trips, name, today_text, now_time, today_label, date_option
                 join_area(trip, name, "all_")
 
 
-def show_my_page(trips, name):
-    """分頁 3：我發起的團（可以填車資）、我加入的團（可以退出）。"""
+def show_my_page(trips, name, now_text):
+    """分頁 3：我發起的團（可以填車資）、我加入的團（可以退出），每團都有留言板。"""
     if name == "":
         st.info("請先在左邊輸入你的名字。")
         return
+    if st.button("🔄 重新整理，看最新留言", key="refresh_my"):
+        st.rerun()
 
     mine = trip_data.my_trips(trips, name)
 
@@ -252,6 +311,9 @@ def show_my_page(trips, name):
     for trip in mine["organized"]:
         with st.container(border=True):
             show_trip(trip, True, "")
+            if trip_data.is_cancelled(trip):          # 取消的團只顯示留言，不能填車資、不能再取消
+                show_chat(trip, name, now_text)
+                continue
             fare = st.number_input("叫車後，填入 Uber 總車資（元）", min_value=0, step=10,
                                    value=trip["fare"], key="fare_" + trip["trip_id"])
             if st.button("儲存車資", key="save_fare_" + trip["trip_id"]):
@@ -263,6 +325,8 @@ def show_my_page(trips, name):
                     st.rerun()
                 else:
                     st.error(message)
+            show_cancel_area(trip, name, now_text)
+            show_chat(trip, name, now_text)
 
     st.subheader("🚗 我加入的團")
     if len(mine["joined"]) == 0:
@@ -270,7 +334,10 @@ def show_my_page(trips, name):
     for trip in mine["joined"]:
         with st.container(border=True):
             show_trip(trip, True, "")
-            if st.button("退出這團", key="leave_" + trip["trip_id"]):
+            leave_label = "退出這團"
+            if trip_data.is_cancelled(trip):
+                leave_label = "從我的共乘移除"
+            if st.button(leave_label, key="leave_" + trip["trip_id"]):
                 latest = trip_data.load_trips(DATA_FILE)
                 message = trip_data.leave_trip(latest, trip["trip_id"], name)
                 if message == "退出成功":
@@ -279,18 +346,20 @@ def show_my_page(trips, name):
                     st.rerun()
                 else:
                     st.error(message)
+            show_chat(trip, name, now_text)
 
 
 # ---------- 主程式 ----------
 
 def main():
     st.title("🚗 中大共乘小幫手")
-    st.caption("選好日期、目的地和時間，就找得到一起下山的人。Demo 請使用假名字和假聯絡方式。")
+    st.caption("選好日期、目的地和時間，就找得到一起下山的人。Demo 請使用假名字。")
 
     # 現在的日期和時間（用電腦的時間）
     now = datetime.now()
     today_text = str(now)[:10]        # "2026-11-29 12:30:45.123" 取前 10 個字 → "2026-11-29"
     now_time = str(now)[11:16]        # 取第 12～16 個字 → "12:30"
+    now_text = str(now)[5:16]         # 留言用的時間 → "11-29 12:30"
     today_label = date_label(today_text)
     date_options = make_date_options()
 
@@ -303,11 +372,11 @@ def main():
 
     tab1, tab2, tab3 = st.tabs(["發起共乘", "找共乘", "我的共乘"])
     with tab1:
-        show_publish_page(name, today_text, now_time, today_label, date_options)
+        show_publish_page(trips, name, today_text, now_time, today_label, date_options)
     with tab2:
         show_search_page(trips, name, today_text, now_time, today_label, date_options)
     with tab3:
-        show_my_page(trips, name)
+        show_my_page(trips, name, now_text)
 
 
 main()

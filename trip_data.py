@@ -6,20 +6,23 @@
 # {
 #     "trip_id": "trip001",          # 編號
 #     "organizer": "陳小明",          # 發起人
-#     "contact": "LINE: demo_ming",  # 發起人聯絡方式（加入後才看得到）
 #     "date": "2026-12-01",          # 出發日期
 #     "time": "08:30",               # 出發時間
 #     "start": "中大正門",            # 出發地
 #     "destination": "桃園高鐵站",     # 目的地
 #     "need": 3,                     # 還缺幾人（不含發起人）
 #     "fare": 0,                     # Uber 總車資，還沒填是 0
-#     "members": ["林小華"]           # 已加入的人
+#     "members": ["林小華"],          # 已加入的人
+#     "cancelled": False,            # 發起人取消了沒
+#     "messages": [                  # 團內留言板，只有團裡的人看得到
+#         {"name": "林小華", "time": "11-30 21:05", "text": "我在正門等"}
+#     ]
 # }
 
 import json
 import os
 
-from config import LOCATIONS, MAX_PEOPLE
+from config import LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 
 # ---------- 讀寫檔案 ----------
@@ -68,6 +71,13 @@ def make_time_options():
     for minutes in range(0, 24 * 60, 10):
         options.append(minutes_to_time(minutes))
     return options
+
+
+def is_cancelled(trip):
+    """這團是不是被發起人取消了。舊資料沒有 "cancelled" 這個欄位，就當作沒取消。"""
+    if "cancelled" not in trip:
+        return False
+    return trip["cancelled"]
 
 
 def is_past(trip, today, now_time):
@@ -131,6 +141,24 @@ def split_fare(trip):
     return {"each": each, "extra": extra}
 
 
+# ---------- 地點 ----------
+
+def all_locations(trips):
+    """
+    下拉選單要顯示的地點：config.py 的預設地點，再加上大家自己新增、已經用在共乘團裡的地點。
+    這樣有人新增過「中壢後站」，下一個人就能直接選，不用自己打，寫法也會一致。
+    """
+    result = []
+    for place in LOCATIONS:
+        result.append(place)
+    for trip in trips:
+        if trip["start"] not in result:
+            result.append(trip["start"])
+        if trip["destination"] not in result:
+            result.append(trip["destination"])
+    return result
+
+
 # ---------- 建立共乘團 ----------
 
 def make_trip_id(trips):
@@ -146,14 +174,16 @@ def make_trip_id(trips):
     return "trip" + new_number
 
 
-def check_trip(organizer, contact, date, time, start, destination, need, today, now_time):
+def check_trip(organizer, date, time, start, destination, need, today, now_time):
     """檢查發團資料。沒問題回傳空字串 ""，有問題回傳中文錯誤訊息。"""
     if organizer.strip() == "":
         return "請先在左邊輸入你的名字。"
-    if contact.strip() == "":
-        return "請填聯絡方式，別人加入後才找得到你。"
-    if start not in LOCATIONS or destination not in LOCATIONS:
-        return "出發地和目的地請從選單裡選。"
+    start = start.strip()
+    destination = destination.strip()
+    if start == "" or destination == "":
+        return "請選擇或輸入出發地和目的地。"
+    if len(start) > MAX_PLACE_LENGTH or len(destination) > MAX_PLACE_LENGTH:
+        return "地點名稱最多 " + str(MAX_PLACE_LENGTH) + " 個字。"
     if start == destination:
         return "出發地和目的地不能一樣。"
     if need < 1 or need > MAX_PEOPLE - 1:
@@ -165,19 +195,20 @@ def check_trip(organizer, contact, date, time, start, destination, need, today, 
     return ""
 
 
-def create_trip(trips, organizer, contact, date, time, start, destination, need):
+def create_trip(trips, organizer, date, time, start, destination, need):
     """建立一筆共乘團並加進 trips。呼叫前要先用 check_trip() 檢查過。"""
     new_trip = {
         "trip_id": make_trip_id(trips),
         "organizer": organizer.strip(),
-        "contact": contact.strip(),
         "date": date,
         "time": time,
-        "start": start,
-        "destination": destination,
+        "start": start.strip(),
+        "destination": destination.strip(),
         "need": need,
         "fare": 0,
         "members": [],
+        "cancelled": False,
+        "messages": [],
     }
     trips.append(new_trip)
     return new_trip
@@ -203,6 +234,8 @@ def join_trip(trips, trip_id, name):
         return "找不到這個共乘團。"
     if name == trip["organizer"]:
         return "你是這團的發起人，不用再加入。"
+    if is_cancelled(trip):
+        return "這團已經取消了。"
     if name in trip["members"]:
         return "你已經在這團裡了。"
     if is_full(trip):
@@ -229,10 +262,65 @@ def set_fare(trips, trip_id, name, fare):
         return "找不到這個共乘團。"
     if name != trip["organizer"]:
         return "只有發起人可以填車資。"
+    if is_cancelled(trip):
+        return "這團已經取消了。"
     if fare <= 0:
         return "車資要大於 0 元。"
     trip["fare"] = fare
     return "車資已更新"
+
+
+def cancel_trip(trips, trip_id, name, reason, now_text):
+    """
+    發起人取消自己的團。成功回傳 "已取消"，失敗回傳原因。
+    不直接刪掉資料，而是標記成已取消，這樣已加入的人還看得到這團被取消了。
+    會自動在留言板留一則通知，reason（取消原因）可以是空白。
+    """
+    trip = find_trip(trips, trip_id)
+    if trip is None:
+        return "找不到這個共乘團。"
+    if name != trip["organizer"]:
+        return "只有發起人可以取消這團。"
+    if is_cancelled(trip):
+        return "這團已經取消過了。"
+    text = "🚫 發起人取消了這團"
+    if reason.strip() != "":
+        text = text + "：" + reason.strip()
+    get_messages(trip).append({"name": name, "time": now_text, "text": text})
+    trip["cancelled"] = True
+    return "已取消"
+
+
+# ---------- 團內留言板 ----------
+
+def is_in_trip(trip, name):
+    """這個人是不是這團的人（發起人或已加入的人）。"""
+    return name == trip["organizer"] or name in trip["members"]
+
+
+def get_messages(trip):
+    """拿出這團的留言。舊資料可能沒有 "messages"，就先補一個空的 list。"""
+    if "messages" not in trip:
+        trip["messages"] = []
+    return trip["messages"]
+
+
+def add_message(trips, trip_id, name, text, now_text):
+    """在團內留言。成功回傳 "留言成功"，失敗回傳原因。now_text 是留言時間，例如 "11-30 21:05"。"""
+    text = text.strip()
+    trip = find_trip(trips, trip_id)
+    if trip is None:
+        return "找不到這個共乘團。"
+    if not is_in_trip(trip, name):
+        return "只有這團的人可以留言。"
+    if is_cancelled(trip):
+        return "這團已經取消，不能再留言。"
+    if text == "":
+        return "請先輸入留言內容。"
+    if len(text) > MAX_MESSAGE_LENGTH:
+        return "留言最多 " + str(MAX_MESSAGE_LENGTH) + " 個字。"
+    get_messages(trip).append({"name": name, "time": now_text, "text": text})
+    return "留言成功"
 
 
 # ---------- 搜尋與列表 ----------
@@ -249,7 +337,7 @@ def search_trips(trips, date, destination, want_time, time_range, today, now_tim
     want = time_to_minutes(want_time)
 
     for trip in trips:
-        if is_past(trip, today, now_time):
+        if is_past(trip, today, now_time) or is_cancelled(trip):
             continue
         if trip["date"] != date or trip["destination"] != destination:
             continue
@@ -273,7 +361,7 @@ def upcoming_trips(trips, today, now_time):
     result = []
     keys = []
     for trip in trips:
-        if is_past(trip, today, now_time) or is_full(trip):
+        if is_past(trip, today, now_time) or is_full(trip) or is_cancelled(trip):
             continue
         result.append(trip)
         keys.append(trip["date"] + " " + trip["time"])
