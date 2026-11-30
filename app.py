@@ -421,6 +421,16 @@ def show_search_page(trips, name, today_text, now_time, date_options):
     if "search_time_range" not in st.session_state:
         st.session_state["search_time_range"] = DEFAULT_TIME_RANGE
 
+    # 按了「清除條件」：在畫出任何輸入框之前，把所有條件改回「不限」
+    if st.session_state.get("clear_search", False):
+        st.session_state["search_date"] = "不限日期"
+        st.session_state["search_start"] = "不限出發地"
+        st.session_state["search_dest"] = "不限目的地"
+        st.session_state["search_use_time"] = False
+        st.session_state["ai_search_sentence"] = ""
+        st.session_state["search_note"] = ""
+        st.session_state["clear_search"] = False
+
     st.subheader("🔍 找共乘")
     st.caption("先瀏覽目前有空位的行程；也可以用條件篩選，或輸入一句話讓 AI 協助填入搜尋條件。")
 
@@ -431,23 +441,59 @@ def show_search_page(trips, name, today_text, now_time, date_options):
         )
         ai_search = st.form_submit_button("✨ AI 整理搜尋條件")
 
+    if ai_search and search_sentence.strip() == "":
+        # 句子刪掉後再按：當作清除條件，顯示全部
+        st.session_state["clear_search"] = True
+        st.rerun()
     if ai_search:
         result = ai_helper.parse_search_sentence(
             search_sentence, date_label(today_text), date_options, places
         )
         if "error" in result:
             st.error(result["error"])
-        elif len(result["missing"]) > 0:
-            st.warning("AI 尚未辨識：" + "、".join(result["missing"]) + "。請改寫句子或手動選擇條件。")
         else:
-            st.session_state["search_date"] = result["date"]
-            st.session_state["search_dest"] = result["destination"]
-            st.session_state["search_use_time"] = True
-            st.session_state["search_time_input"] = datetime.strptime(
-                result["time"], "%H:%M"
-            ).time()
-            st.session_state["message"] = "AI 已整理搜尋條件，請確認下方篩選內容。"
+            # 看得懂的條件就套用；看不懂或沒提到的改成「不限」，不會留著上一次的條件
+            used = []
+            if "date" in result:
+                st.session_state["search_date"] = result["date"]
+                used.append("日期 " + date_label(result["date"]))
+            else:
+                st.session_state["search_date"] = "不限日期"
+            if "start" in result:
+                st.session_state["search_start"] = result["start"]
+                used.append("出發地 " + result["start"])
+            else:
+                st.session_state["search_start"] = "不限出發地"
+            if "destination" in result:
+                st.session_state["search_dest"] = result["destination"]
+                used.append("目的地 " + result["destination"])
+            else:
+                st.session_state["search_dest"] = "不限目的地"
+            if "time" in result:
+                st.session_state["search_use_time"] = True
+                st.session_state["search_time_input"] = datetime.strptime(
+                    result["time"], "%H:%M"
+                ).time()
+                used.append("時間 " + result["time"] + " 前後")
+            else:
+                st.session_state["search_use_time"] = False
+
+            if len(used) == 0:
+                note = "AI 沒有看懂這句話，已顯示全部共乘團。可以換個說法，或用下方的篩選條件。"
+            else:
+                note = "AI 幫你設定了：" + "、".join(used) + "。"
+                if len(result["missing"]) > 0:
+                    note = note + "沒看懂的「" + "、".join(result["missing"]) + "」設為不限。"
+                note = note + "可以在下方「篩選條件」調整。"
+            st.session_state["search_note"] = note
             st.rerun()
+
+    # 顯示 AI 這次幫忙設定了什麼，並提供「清除條件」按鈕
+    if st.session_state.get("search_note", "") != "":
+        st.info(st.session_state["search_note"])
+    if st.button("🔄 清除條件，顯示全部", key="clear_search_button"):
+        st.session_state["clear_search"] = True
+        st.rerun()
 
     if not ai_helper.ai_is_ready():
         st.caption("AI 需要設定 Gemini API 金鑰；尚未設定時，仍可使用下方手動篩選。")

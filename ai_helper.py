@@ -7,6 +7,7 @@
 
 import json
 import os
+import time as time_module
 from google import genai
 from google.genai import errors, types
 import streamlit as st
@@ -41,34 +42,48 @@ def call_ai(system_prompt, user_text):
     if not api_key:
         return {"error": "AI 還沒設定 Gemini API 金鑰，請先用下面的表單手動填寫。"}
 
-    try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=_get_setting("GEMINI_MODEL", "gemini-3.8-flash"),
-            contents=user_text,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                response_mime_type="application/json",
-            ),
-        )
-    except errors.APIError as error:
-        detail = error.message if error.message is not None else "沒有提供詳細說明"
-        return {
-            "error": "Gemini API 回傳 HTTP " + str(error.code) + " ("
-            + str(error.status) + ")：" + detail
-        }
-    except Exception as error:
-        return {
-            "error": "Gemini SDK 呼叫失敗（" + type(error).__name__
-            + "）：" + str(error)
-        }
+    # Google 的伺服器偶爾會太忙（HTTP 503），所以最多試 2 次，中間等 1 秒
+    response = None
+    for attempt in range(2):
+        try:
+            client = genai.Client(api_key=api_key)
+            response = client.models.generate_content(
+                model=_get_setting("GEMINI_MODEL", "gemini-3.8-flash"),
+                contents=user_text,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    response_mime_type="application/json",
+                ),
+            )
+            break                               # 成功就不用再試
+        except errors.APIError as error:
+            detail = error.message if error.message is not None else "沒有提供詳細說明"
+            technical = "（Gemini " + str(error.code) + " (" + str(error.status) + ")：" + detail + "）"
+            busy = error.code == 503 or error.code == 429 or error.code == 500
+            if busy and attempt == 0:
+                time_module.sleep(1)            # 太忙：等一下再試一次
+                continue
+            if busy:
+                return {"error": "AI 目前太多人使用，暫時忙不過來。請過一會兒再試，或直接用下方的篩選條件。" + technical}
+            return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。" + technical}
+        except Exception as error:
+            return {
+                "error": "AI 暫時無法使用，請直接用下方的篩選條件。（" + type(error).__name__
+                + "：" + str(error) + "）"
+            }
+    if response is None:
+        return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。"}
 
-    if response.text is None or response.text.strip() == "":
-        return {"error": "Gemini 沒有回傳可讀內容，請再試一次或手動填寫。"}
     try:
-        result = json.loads(response.text)
+        text = response.text
+    except Exception:
+        text = None
+    if text is None or text.strip() == "":
+        return {"error": "AI 沒有回答，請再試一次，或直接用下方的篩選條件。"}
+    try:
+        result = json.loads(text)
     except json.JSONDecodeError:
-        return {"error": "Gemini 的回答格式無法解析，請再試一次或手動填寫。"}
+        return {"error": "AI 的回答看不懂，請再試一次，或直接用下方的篩選條件。"}
     if not isinstance(result, dict):
         return {"error": "Gemini 回傳的格式不是 JSON 物件，請再試一次或手動填寫。"}
     return result
@@ -155,8 +170,8 @@ def parse_search_sentence(text, today_label, date_options, locations):
 
     system_prompt = (
         "你是中大共乘網站的搜尋助手。只回傳一個 JSON 物件，不要其他文字。\n"
-        "欄位：date（YYYY-MM-DD）、destination、time（HH:MM，24 小時制，想出發的時間）。\n"
-        "destination 只能是這些地點之一：" + "、".join(locations) + "。\n"
+        "欄位：date（YYYY-MM-DD）、start（出發地）、destination（目的地）、time（HH:MM，24 小時制，想出發的時間）。\n"
+        "start 和 destination 只能是這些地點之一：" + "、".join(locations) + "。\n"
         "口語對應：正門＝中大正門、後門＝中大後門、中壢車站＝中壢火車站、高鐵＝桃園高鐵站。\n"
         "如果使用者只說要趕幾點的車（例如「趕 9:30 的高鐵」），time 就填那班車的時間，使用者會自己調整。\n"
         "今天是 " + today_label + "，時區是台灣。像 12/1 這種沒寫年份的日期，選今天之後最近的那天。\n"
@@ -185,5 +200,10 @@ def parse_search_sentence(text, today_label, date_options, locations):
         cleaned["time"] = time
     else:
         cleaned["missing"].append("時間")
+
+    # 出發地是選填：認得出來才放進去，沒提到就不限
+    start = str(result.get("start"))
+    if start in locations:
+        cleaned["start"] = start
 
     return cleaned
