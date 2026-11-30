@@ -48,6 +48,25 @@ with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}, clear=True):
         request = mock_client.models.generate_content.call_args.kwargs
         assert request["model"] == "gemini-3.8-flash"
         assert request["config"].response_mime_type == "application/json"
+with patch("ai_helper.st.secrets", {
+    "GEMINI_API_KEY": "cloud-key",
+    "GEMINI_MODEL": "gemini-2.5-flash",
+}):
+    with patch.dict("os.environ", {}, clear=True):
+        assert ai_helper.ai_is_ready()
+        with patch("ai_helper.genai.Client", return_value=mock_client) as create_client:
+            ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
+            create_client.assert_called_once_with(api_key="cloud-key")
+            request = mock_client.models.generate_content.call_args.kwargs
+            assert request["model"] == "gemini-2.5-flash"
+server_error = ai_helper.errors.ServerError(
+    503, {"status": "UNAVAILABLE", "message": "Backend overloaded"}
+)
+with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}, clear=True):
+    with patch("ai_helper.genai.Client", side_effect=server_error):
+        result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
+        assert "503 (UNAVAILABLE)" in result["error"]
+        assert "Backend overloaded" in result["error"]
 print("✓ Gemini SDK 呼叫設定正確（使用假連線）")
 
 # 1. 時間檢查：對齊到 10 分鐘，格式不對就回傳 ""

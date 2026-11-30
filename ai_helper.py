@@ -2,21 +2,34 @@
 # 呼叫 AI 的程式都放在這裡。AI 只做一件事：把使用者打的「一句話」整理成欄位。
 # 例：「12/1 早上8:30 正門到高鐵 缺2」→ 日期、時間、出發地、目的地、人數
 #
-# 使用 Gemini API，金鑰從環境變數讀取，不寫在程式裡（設定方式見 README）。
+# 使用 Gemini API，金鑰從 Streamlit Secrets 或本機環境變數讀取，不寫在程式裡。
 # 沒有設定金鑰時，網站照樣可以手動填表，只是 AI 按鈕會顯示提示。
 
 import json
 import os
 from google import genai
-from google.genai import types
+from google.genai import errors, types
+import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 from config import MAX_PEOPLE
 from trip_data import minutes_to_time, time_to_minutes
 
 
+def _get_setting(name, default=""):
+    """優先從 Streamlit Secrets 讀取設定，找不到時改讀環境變數。"""
+    try:
+        value = st.secrets.get(name, "")
+    except StreamlitSecretNotFoundError:
+        value = ""
+    if not value:
+        value = os.environ.get(name, default)
+    return str(value).strip()
+
+
 def ai_is_ready():
     """檢查 Gemini API key 是否已設定。"""
-    return os.environ.get("GEMINI_API_KEY", "").strip() != ""
+    return _get_setting("GEMINI_API_KEY") != ""
 
 
 def call_ai(system_prompt, user_text):
@@ -24,24 +37,30 @@ def call_ai(system_prompt, user_text):
     把「規則」(system_prompt) 和「使用者的一句話」(user_text) 送給 AI，
     回傳 AI 整理好的 dict。出錯時回傳 {"error": "錯誤說明"}。
     """
-    if not ai_is_ready():
+    api_key = _get_setting("GEMINI_API_KEY")
+    if not api_key:
         return {"error": "AI 還沒設定 Gemini API 金鑰，請先用下面的表單手動填寫。"}
 
     try:
-        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+            model=_get_setting("GEMINI_MODEL", "gemini-3.8-flash"),
             contents=user_text,
             config=types.GenerateContentConfig(
                 system_instruction=system_prompt,
-                temperature=0,
                 response_mime_type="application/json",
             ),
         )
+    except errors.APIError as error:
+        detail = error.message if error.message is not None else "沒有提供詳細說明"
+        return {
+            "error": "Gemini API 回傳 HTTP " + str(error.code) + " ("
+            + str(error.status) + ")：" + detail
+        }
     except Exception as error:
         return {
-            "error": "Gemini API 呼叫失敗（" + type(error).__name__
-            + "），請檢查金鑰、模型和用量限制。"
+            "error": "Gemini SDK 呼叫失敗（" + type(error).__name__
+            + "）：" + str(error)
         }
 
     if response.text is None or response.text.strip() == "":
