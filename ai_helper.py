@@ -42,35 +42,45 @@ def call_ai(system_prompt, user_text):
     if not api_key:
         return {"error": "AI 還沒設定 Gemini API 金鑰，請先用下面的表單手動填寫。"}
 
-    # Google 的伺服器偶爾會太忙（HTTP 503），所以最多試 2 次，中間等 1 秒
+    primary_model = _get_setting("GEMINI_MODEL", "gemini-3.8-flash")
+    models = [primary_model]
+    if primary_model != "gemini-3.6-flash":
+        models.append("gemini-3.6-flash")
+
+    # 伺服器忙碌時先重試一次；主要模型回報 503 時再切換備援模型。
     response = None
-    for attempt in range(2):
-        try:
-            client = genai.Client(api_key=api_key)
-            response = client.models.generate_content(
-                model=_get_setting("GEMINI_MODEL", "gemini-3.8-flash"),
-                contents=user_text,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    response_mime_type="application/json",
-                ),
-            )
-            break                               # 成功就不用再試
-        except errors.APIError as error:
-            detail = error.message if error.message is not None else "沒有提供詳細說明"
-            technical = "（Gemini " + str(error.code) + " (" + str(error.status) + ")：" + detail + "）"
-            busy = error.code == 503 or error.code == 429 or error.code == 500
-            if busy and attempt == 0:
-                time_module.sleep(1)            # 太忙：等一下再試一次
-                continue
-            if busy:
-                return {"error": "AI 目前太多人使用，暫時忙不過來。請過一會兒再試，或直接用下方的篩選條件。" + technical}
-            return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。" + technical}
-        except Exception as error:
-            return {
-                "error": "AI 暫時無法使用，請直接用下方的篩選條件。（" + type(error).__name__
-                + "：" + str(error) + "）"
-            }
+    for model_index, model in enumerate(models):
+        for attempt in range(2):
+            try:
+                client = genai.Client(api_key=api_key)
+                response = client.models.generate_content(
+                    model=model,
+                    contents=user_text,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        response_mime_type="application/json",
+                    ),
+                )
+                break                               # 成功就不用再試
+            except errors.APIError as error:
+                detail = error.message if error.message is not None else "沒有提供詳細說明"
+                technical = "（Gemini " + str(error.code) + " (" + str(error.status) + ")：" + detail + "）"
+                busy = error.code == 503 or error.code == 429 or error.code == 500
+                if busy and attempt == 0:
+                    time_module.sleep(1)            # 太忙：等一下再試一次
+                    continue
+                if error.code == 503 and model_index + 1 < len(models):
+                    break                           # 主要模型過載，改試備援模型
+                if busy:
+                    return {"error": "AI 目前太多人使用，暫時忙不過來。請過一會兒再試，或直接用下方的篩選條件。" + technical}
+                return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。" + technical}
+            except Exception as error:
+                return {
+                    "error": "AI 暫時無法使用，請直接用下方的篩選條件。（" + type(error).__name__
+                    + "：" + str(error) + "）"
+                }
+        if response is not None:
+            break
     if response is None:
         return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。"}
 

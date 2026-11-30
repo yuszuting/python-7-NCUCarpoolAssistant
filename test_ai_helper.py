@@ -63,10 +63,28 @@ server_error = ai_helper.errors.ServerError(
     503, {"status": "UNAVAILABLE", "message": "Backend overloaded"}
 )
 with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}, clear=True):
-    with patch("ai_helper.genai.Client", side_effect=server_error):
-        result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
-        assert "503 (UNAVAILABLE)" in result["error"]
-        assert "Backend overloaded" in result["error"]
+    with patch("ai_helper.time_module.sleep"):
+        with patch("ai_helper.genai.Client", side_effect=server_error):
+            result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
+            assert "503 (UNAVAILABLE)" in result["error"]
+            assert "Backend overloaded" in result["error"]
+
+fallback_client = Mock()
+fallback_client.models.generate_content.return_value = mock_response
+with patch("ai_helper.st.secrets", {
+    "GEMINI_API_KEY": "test-key",
+    "GEMINI_MODEL": "gemini-3.8-flash",
+}):
+    with patch("ai_helper.time_module.sleep"):
+        with patch(
+            "ai_helper.genai.Client",
+            side_effect=[server_error, server_error, fallback_client],
+        ) as create_client:
+            result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
+            assert result == {"date": "2026-12-01"}
+            assert create_client.call_count == 3
+            request = fallback_client.models.generate_content.call_args.kwargs
+            assert request["model"] == "gemini-3.6-flash"
 print("✓ Gemini SDK 呼叫設定正確（使用假連線）")
 
 # 1. 時間檢查：對齊到 10 分鐘，格式不對就回傳 ""

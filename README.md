@@ -29,7 +29,7 @@ python3 test_ai_helper.py
 
 找團頁可輸入「明天早上 8 點半從正門到高鐵」等句子，AI 會整理日期、目的地和時間，再由使用者確認篩選條件。AI 只協助整理輸入，實際行程仍由網站資料搜尋；AI 無法使用時，可照常手動篩選。
 
-此功能使用 Gemini API 和 Google Gen AI Python SDK。先到 [Google AI Studio](https://aistudio.google.com/apikey) 建立 API key，並在 Streamlit Secrets 設定 `GEMINI_API_KEY`。預設模型為 `gemini-3.8-flash`，也可選擇設定 `GEMINI_MODEL`。金鑰不要寫進程式或上傳到 GitHub。未設定金鑰時，網站會提示改用手動篩選。
+此功能使用 Gemini API 和 Google Gen AI Python SDK。先到 [Google AI Studio](https://aistudio.google.com/apikey) 建立 API key，並在 Streamlit Secrets 設定 `GEMINI_API_KEY`。預設模型為 `gemini-3.8-flash`，也可選擇設定 `GEMINI_MODEL`。主要模型回報 HTTP 503 時，程式會重試一次，再改用 `gemini-3.6-flash` 備援。金鑰不要寫進程式或上傳到 GitHub。未設定金鑰時，網站會提示改用手動篩選。
 
 ## 部署到網頁並持續更新
 
@@ -49,7 +49,7 @@ SUPABASE_KEY = "你的 Supabase Secret／service_role key"
 GEMINI_API_KEY = "你的 Gemini API key"
 ```
 
-`GEMINI_MODEL` 為選用設定；預設使用 `gemini-3.8-flash`。API key 請只放在 Streamlit Secrets，不要提交到 GitHub。
+`GEMINI_MODEL` 為選用設定；預設使用 `gemini-3.8-flash`。主要模型遇到 HTTP 503 時會自動切換到 `gemini-3.6-flash`。API key 請只放在 Streamlit Secrets，不要提交到 GitHub。
 
 ### 後續更新
 
