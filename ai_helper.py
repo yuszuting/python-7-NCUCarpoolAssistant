@@ -2,24 +2,21 @@
 # 呼叫 AI 的程式都放在這裡。AI 只做一件事：把使用者打的「一句話」整理成欄位。
 # 例：「12/1 早上8:30 正門到高鐵 缺2」→ 日期、時間、出發地、目的地、人數
 #
-# 使用 Azure OpenAI，金鑰從「環境變數」讀取，不寫在程式裡（設定方式見 README）。
+# 使用 Gemini API，金鑰從環境變數讀取，不寫在程式裡（設定方式見 README）。
 # 沒有設定金鑰時，網站照樣可以手動填表，只是 AI 按鈕會顯示提示。
 
 import json
 import os
-import urllib.request
+from google import genai
+from google.genai import types
 
 from config import MAX_PEOPLE
 from trip_data import minutes_to_time, time_to_minutes
 
 
 def ai_is_ready():
-    """檢查三個環境變數是不是都設定好了。"""
-    names = ["AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_DEPLOYMENT"]
-    for name in names:
-        if os.environ.get(name, "").strip() == "":
-            return False
-    return True
+    """檢查 Gemini API key 是否已設定。"""
+    return os.environ.get("GEMINI_API_KEY", "").strip() != ""
 
 
 def call_ai(system_prompt, user_text):
@@ -28,42 +25,33 @@ def call_ai(system_prompt, user_text):
     回傳 AI 整理好的 dict。出錯時回傳 {"error": "錯誤說明"}。
     """
     if not ai_is_ready():
-        return {"error": "AI 還沒設定金鑰，請先用下面的表單手動填寫。"}
+        return {"error": "AI 還沒設定 Gemini API 金鑰，請先用下面的表單手動填寫。"}
 
-    # 1. 組出要連線的網址
-    endpoint = os.environ["AZURE_OPENAI_ENDPOINT"].rstrip("/")
-    deployment = os.environ["AZURE_OPENAI_DEPLOYMENT"]
-    version = os.environ.get("AZURE_OPENAI_API_VERSION", "2024-10-21")
-    url = endpoint + "/openai/deployments/" + deployment + "/chat/completions?api-version=" + version
-
-    # 2. 準備要送出的內容
-    body = {
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_text},
-        ],
-        "temperature": 0,   # 0 = 每次回答盡量一樣，不要自由發揮
-    }
-    data = json.dumps(body).encode("utf-8")
-    headers = {"Content-Type": "application/json", "api-key": os.environ["AZURE_OPENAI_API_KEY"]}
-    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
-
-    # 3. 送出去。網路斷線、金鑰錯誤時會出錯，用 try/except 接住，網站才不會整個當掉。
-    #    try 裡面的程式「試試看」，只要出錯就跳到 except 執行。
     try:
-        response = urllib.request.urlopen(request, timeout=20)
-        response_text = response.read().decode("utf-8")
-    except Exception:
-        return {"error": "連不上 AI，請檢查網路或金鑰，或先用下面的表單手動填寫。"}
+        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        response = client.models.generate_content(
+            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+            contents=user_text,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=0,
+                response_mime_type="application/json",
+            ),
+        )
+    except Exception as error:
+        return {
+            "error": "Gemini API 呼叫失敗（" + type(error).__name__
+            + "），請檢查金鑰、模型和用量限制。"
+        }
 
-    # 4. 從回應裡拿出 AI 的回答，再把回答轉成 dict
+    if response.text is None or response.text.strip() == "":
+        return {"error": "Gemini 沒有回傳可讀內容，請再試一次或手動填寫。"}
     try:
-        answer = json.loads(response_text)["choices"][0]["message"]["content"]
-        start = answer.find("{")       # 只取第一個 { 到最後一個 } 之間的文字
-        end = answer.rfind("}")
-        result = json.loads(answer[start:end + 1])
-    except Exception:
-        return {"error": "AI 的回答格式看不懂，請再試一次或手動填寫。"}
+        result = json.loads(response.text)
+    except json.JSONDecodeError:
+        return {"error": "Gemini 的回答格式無法解析，請再試一次或手動填寫。"}
+    if not isinstance(result, dict):
+        return {"error": "Gemini 回傳的格式不是 JSON 物件，請再試一次或手動填寫。"}
     return result
 
 
