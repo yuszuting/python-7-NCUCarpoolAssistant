@@ -175,12 +175,9 @@ def show_cancel_area(trip, name, now_text):
 
 def check_login(name, code):
     """
-    檢查側欄輸入的名字和代碼。通過就回傳名字；沒通過回傳 ""，
+    檢查登入表單送出的名字和代碼。通過就回傳名字；沒通過回傳 ""，
     之後所有功能都會當作「還沒輸入名字」，所以不能發團、加入、留言。
     """
-    if name == "" and code == "":
-        st.info("輸入名字和代碼，才能發團、加入和留言。")
-        return ""
     users = trip_data.load_users(USER_FILE)
     result = trip_data.login(users, name, code)
     if result == "新使用者":
@@ -411,13 +408,25 @@ def main():
     now_time = str(now)[11:16]        # 取第 12～16 個字 → "12:30"
     now_text = str(now)[5:16]         # 留言用的時間 → "11-29 12:30"
     date_options = make_date_options()
+    if "logged_in_name" not in st.session_state:
+        st.session_state["logged_in_name"] = ""
 
     with st.sidebar:
-        name = st.text_input("你的名字（Demo 請用假名）", key="user_name").strip()
-        code = st.text_input("四位數代碼（像簡單的密碼）", key="user_code", type="password", max_chars=4)
-        st.caption("第一次用這個名字時，網站會記住你的代碼；之後要輸入同一組代碼才能用。"
-                   "請不要用真的密碼。換一組名字和代碼，就可以假裝成另一位同學。")
-        name = check_login(name, code)    # 名字和代碼都對才會留下名字，不對就變成 ""
+        with st.form("login_form"):
+            name_input = st.text_input("你的名字（Demo 請用假名）", key="user_name").strip()
+            code = st.text_input("四位數代碼（像簡單的密碼）", key="user_code",
+                                 type="password", max_chars=4)
+            st.caption("第一次用這個名字時，網站會記住你的代碼；之後要輸入同一組代碼才能用。"
+                       "請不要用真的密碼。換一組名字和代碼，就可以假裝成另一位同學。")
+            submitted = st.form_submit_button("登入")
+        if submitted:
+            st.session_state["logged_in_name"] = check_login(name_input, code)
+        name = st.session_state["logged_in_name"]
+        if not submitted:
+            if name:
+                st.caption("目前登入：" + name)
+            else:
+                st.info("輸入名字和代碼，再按「登入」，才能發團、加入和留言。")
 
     show_message()
     trips = trip_data.load_trips(DATA_FILE)
