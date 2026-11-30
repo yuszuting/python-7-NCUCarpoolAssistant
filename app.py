@@ -11,7 +11,142 @@ import ai_helper
 import trip_data
 from config import DATA_FILE, USER_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
-st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗")
+st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗", layout="wide")
+
+st.markdown(
+    """
+    <style>
+    [data-testid="stAppViewContainer"] {
+        background: linear-gradient(145deg, #f3faf7 0%, #f8fafc 58%, #f2f7f6 100%);
+    }
+    [data-testid="stHeader"] {
+        background: transparent;
+    }
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1120px;
+        padding-top: 1.25rem;
+        padding-bottom: 3rem;
+    }
+    [data-testid="stSidebar"] {
+        background: #f1f5f3;
+        border-right: 1px solid #e1e9e5;
+    }
+    .carpool-hero {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        background: linear-gradient(115deg, #e5f2ed, #f1f7f4);
+        border: 1px solid #d7e8e0;
+        border-left: 5px solid #14766d;
+        border-radius: 18px;
+        padding: 0.9rem 1.2rem;
+        margin-bottom: 1rem;
+        color: #203632;
+    }
+    .carpool-hero .hero-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 3.5rem;
+        height: 3.5rem;
+        border-radius: 15px;
+        background: #14766d;
+        color: #ffffff;
+        font-size: 1.8rem;
+    }
+    .carpool-hero .eyebrow {
+        color: #14766d;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        margin-bottom: 0.2rem;
+    }
+    .carpool-hero h1 {
+        color: #203632 !important;
+        font-size: 1.7rem;
+        line-height: 1.25;
+        margin: 0;
+        padding: 0;
+    }
+    .carpool-hero p {
+        color: #526a63;
+        font-size: 0.9rem;
+        margin: 0.2rem 0 0;
+    }
+    [data-testid="stTabs"] [role="tablist"] {
+        gap: 0.8rem;
+        border-bottom: 0;
+        background: #eaf0ed;
+        padding: 0.3rem;
+        border-radius: 13px;
+    }
+    [data-testid="stTabs"] button[role="tab"] {
+        margin-right: 1.25rem;
+        border-radius: 10px;
+        color: #4b625b;
+        font-weight: 650;
+        padding: 0.6rem 1.15rem;
+    }
+    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+        background: #ffffff;
+        color: #126b63;
+        box-shadow: 0 2px 6px rgba(32, 54, 50, 0.08);
+    }
+    [data-testid="stTextInput"] input,
+    [data-testid="stNumberInput"] input,
+    [data-testid="stTimeInput"] input {
+        border-radius: 10px;
+    }
+    [data-testid="stButton"] button,
+    [data-testid="stFormSubmitButton"] button {
+        border-radius: 10px;
+        font-weight: 650;
+        transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+    [data-testid="stButton"] button:hover,
+    [data-testid="stFormSubmitButton"] button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 5px 14px rgba(15, 118, 110, 0.14);
+    }
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        border-radius: 16px;
+        border-color: #dfe9e4;
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 4px 14px rgba(32, 54, 50, 0.04);
+    }
+    [data-testid="stExpander"] {
+        border-radius: 12px;
+        border-color: #dfe9e4;
+        background: rgba(255, 255, 255, 0.82);
+    }
+    [data-testid="stMetric"] {
+        border: 1px solid #dfe9e4;
+        border-radius: 14px;
+        background: #ffffff;
+        padding: 0.8rem 1rem;
+    }
+    [data-testid="stAlert"] {
+        border-radius: 12px;
+    }
+    @media (max-width: 640px) {
+        .carpool-hero {
+            gap: 0.75rem;
+            padding: 0.9rem;
+            border-radius: 15px;
+        }
+        .carpool-hero .hero-icon {
+            flex-basis: 2.8rem;
+            height: 2.8rem;
+            font-size: 1.5rem;
+        }
+        .carpool-hero h1 {
+            font-size: 1.35rem;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
 NEW_PLACE = "➕ 其他地點（自己輸入）"              # 地點選單最後一個選項
@@ -63,45 +198,48 @@ def show_trip(trip, show_private, want_time):
     show_private：True 時顯示成員名單（只給團裡的人看）。
     want_time：使用者想出發的時間，有的話會顯示「早/晚幾分鐘」；不需要就傳 ""。
     """
-    st.markdown("**" + date_label(trip["date"]) + "　" + trip["time"] + "　"
-                + trip["start"] + " → " + trip["destination"] + "**")
     if trip_data.is_cancelled(trip):
         st.error("🚫 這團已經被發起人取消")
 
+    people = trip_data.people_count(trip)
+    total = 1 + trip["need"]
+    details_column, seats_column = st.columns([2, 1])
+    with details_column:
+        st.caption(date_label(trip["date"]) + " · " + trip["time"])
+        st.markdown("### " + trip["start"] + " → " + trip["destination"])
+        st.caption("發起人：" + trip["organizer"])
+
     if want_time != "":
         difference = trip_data.time_to_minutes(trip["time"]) - trip_data.time_to_minutes(want_time)
-        if difference > 0:
-            st.caption("比你想出發的時間晚 " + str(difference) + " 分鐘")
-        elif difference < 0:
-            st.caption("比你想出發的時間早 " + str(-difference) + " 分鐘")
-        else:
-            st.caption("剛好是你想出發的時間")
+        with details_column:
+            if difference > 0:
+                st.caption("比你想出發的時間晚 " + str(difference) + " 分鐘")
+            elif difference < 0:
+                st.caption("比你想出發的時間早 " + str(-difference) + " 分鐘")
+            else:
+                st.caption("剛好是你想出發的時間")
 
-    st.write("發起人：" + trip["organizer"])
-
-    people = trip_data.people_count(trip)
-    total = 1 + trip["need"]                  # 這團預計的總人數
-    if trip_data.is_full(trip):
-        st.write("🔴 已額滿（" + str(people) + "/" + str(total) + " 人）")
-    else:
-        st.write("🟢 目前 " + str(people) + "/" + str(total) + " 人，還缺 "
-                 + str(trip_data.remaining_seats(trip)) + " 人")
+    with seats_column:
+        seat_label = "已額滿" if trip_data.is_full(trip) else "剩餘座位"
+        seat_count = "0" if trip_data.is_full(trip) else str(trip_data.remaining_seats(trip))
+        st.metric(seat_label, seat_count)
+        st.caption("目前 " + str(people) + " / " + str(total) + " 人")
 
     if trip["fare"] == 0:
-        st.write("💰 車資：發起人叫車後填寫")
+        st.caption("💰 車資待發起人叫車後填寫")
     else:
         fare = trip_data.split_fare(trip)
         text = ("💰 總車資 " + str(trip["fare"]) + " 元，" + str(people)
                 + " 人平分：每人 " + str(fare["each"]) + " 元")
         if fare["extra"] > 0:
             text = text + "（發起人多付 " + str(fare["extra"]) + " 元零頭）"
-        st.write(text)
+        st.caption(text)
 
     if show_private:
         if len(trip["members"]) == 0:
-            st.write("已加入：還沒有人")
+            st.caption("已加入：還沒有人")
         else:
-            st.write("已加入：" + "、".join(trip["members"]))   # 用「、」把名字串起來
+            st.caption("已加入：" + "、".join(trip["members"]))
 
 
 def join_area(trip, name, key_prefix):
@@ -204,37 +342,69 @@ def show_publish_page(trips, name, today_text, now_time, date_options):
     set_default("pub_need", NEED_OPTIONS, NEED_OPTIONS[0])
 
     st.subheader("📝 發起共乘團")
-    trip_date = st.selectbox("日期", date_options, key="pub_date", format_func=date_label)
-    trip_time = st.time_input(
-        "出發時間",
-        value=datetime.strptime("08:30", "%H:%M").time(),
-        step=timedelta(minutes=10),
-        key="pub_time_input",
-    ).strftime("%H:%M")
-    start = st.selectbox("出發地", place_options, key="pub_start")
-    if start == NEW_PLACE:                           # 選了「其他地點」，才出現輸入框
-        start = st.text_input("輸入出發地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）", key="pub_start_new")
-    destination = st.selectbox("目的地", place_options, key="pub_dest")
-    if destination == NEW_PLACE:
-        destination = st.text_input("輸入目的地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）", key="pub_dest_new")
-    st.caption("選單裡找不到才用「其他地點」。新增的地點會出現在大家的選單裡；選單已經有的請直接選，避免同一個地方有兩種寫法。")
-    need = st.selectbox("還缺幾人（一團最多 " + str(MAX_PEOPLE) + " 人，包含你）",
-                        NEED_OPTIONS, key="pub_need")
-    st.caption("不用留聯絡方式：大家在「我的共乘」的團內留言板討論就好。"
-               "湊到人之後由你（發起人）叫 Uber，叫車後再填車資，網站會幫大家算好每人付多少。")
+    st.caption("設定好出發資訊與空位，發布後就能讓同學找到你。")
+    with st.container(border=True):
+        date_column, time_column = st.columns(2)
+        with date_column:
+            trip_date = st.selectbox(
+                "出發日期", date_options, key="pub_date", format_func=date_label
+            )
+        with time_column:
+            trip_time = st.time_input(
+                "出發時間",
+                value=datetime.strptime("08:30", "%H:%M").time(),
+                step=timedelta(minutes=10),
+                key="pub_time_input",
+            ).strftime("%H:%M")
 
-    if st.button("發布", key="publish", type="primary"):
-        error = trip_data.check_trip(name, trip_date, trip_time, start,
-                                     destination, need, today_text, now_time)
-        if error != "":
-            st.error(error)
-        else:
-            trips = trip_data.load_trips(DATA_FILE)
-            new_trip = trip_data.create_trip(trips, name, trip_date, trip_time,
-                                             start, destination, need)
-            trip_data.save_trips(trips, DATA_FILE)
-            st.session_state["message"] = "發布成功！編號 " + new_trip["trip_id"] + "，到「找共乘」就看得到。"
-            st.rerun()
+        start_column, destination_column = st.columns(2)
+        with start_column:
+            start = st.selectbox("出發地", place_options, key="pub_start")
+            if start == NEW_PLACE:
+                start = st.text_input(
+                    "輸入出發地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）",
+                    key="pub_start_new",
+                )
+        with destination_column:
+            destination = st.selectbox("目的地", place_options, key="pub_dest")
+            if destination == NEW_PLACE:
+                destination = st.text_input(
+                    "輸入目的地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）",
+                    key="pub_dest_new",
+                )
+
+        st.caption("選單沒有地點時才選「其他地點」；新增地點會分享給大家。")
+        need_column, hint_column = st.columns([1, 2])
+        with need_column:
+            need = st.selectbox(
+                "還缺幾人（最多 " + str(MAX_PEOPLE) + " 人，含你）",
+                NEED_OPTIONS,
+                key="pub_need",
+            )
+        with hint_column:
+            st.caption(
+                "不用留下聯絡方式；大家可在團內留言板討論集合。"
+                "發起人叫車後再填車資，網站會幫忙平分。"
+            )
+
+        if st.button("發布", key="publish", type="primary"):
+            error = trip_data.check_trip(
+                name, trip_date, trip_time, start, destination, need, today_text, now_time
+            )
+            if error != "":
+                st.error(error)
+            else:
+                trips = trip_data.load_trips(DATA_FILE)
+                new_trip = trip_data.create_trip(
+                    trips, name, trip_date, trip_time, start, destination, need
+                )
+                trip_data.save_trips(trips, DATA_FILE)
+                st.session_state["message"] = (
+                    "發布成功！編號 "
+                    + new_trip["trip_id"]
+                    + "，到「找共乘」就看得到。"
+                )
+                st.rerun()
 
 
 def show_search_page(trips, name, today_text, now_time, date_options):
@@ -333,7 +503,7 @@ def show_search_page(trips, name, today_text, now_time, date_options):
         if not trip_data.is_full(trip):
             available.append(trip)
 
-    st.write("目前有 " + str(len(available)) + " 團符合條件且還有空位")
+    st.metric("符合條件且有空位的共乘團", len(available))
     if len(available) == 0:
         st.info("目前沒有符合條件且有空位的團。可以調整篩選條件，或到「發起共乘」自己開一團。")
     for trip in available:
@@ -399,9 +569,19 @@ def show_my_page(trips, name, now_text):
 # ---------- 主程式 ----------
 
 def main():
-    st.title("🚗 中大共乘小幫手")
-    st.caption("選好日期、目的地和時間，就找得到一起下山的人。Demo 請使用假名字。")
-
+    st.markdown(
+        """
+        <div class="carpool-hero">
+            <div class="hero-icon">🚗</div>
+            <div class="hero-copy">
+                <div class="eyebrow">NCU · CAMPUS CARPOOL</div>
+                <h1>中大共乘小幫手</h1>
+                <p>一起下山，找到順路的同行夥伴。</p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     # 現在的日期和時間（用電腦的時間）
     now = datetime.now()
     today_text = str(now)[:10]        # "2026-11-29 12:30:45.123" 取前 10 個字 → "2026-11-29"
@@ -412,6 +592,7 @@ def main():
         st.session_state["logged_in_name"] = ""
 
     with st.sidebar:
+        st.markdown("### 👋 登入共乘小幫手")
         with st.form("login_form"):
             name_input = st.text_input("你的名字（Demo 請用假名）", key="user_name").strip()
             code = st.text_input("四位數代碼（像簡單的密碼）", key="user_code",
