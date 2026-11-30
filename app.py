@@ -7,13 +7,13 @@ from datetime import date, datetime, timedelta
 
 import streamlit as st
 
+import ai_helper
 import trip_data
 from config import DATA_FILE, USER_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗")
 
 WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
-TIME_OPTIONS = trip_data.make_time_options()     # 00:00、00:10……23:50
 NEW_PLACE = "➕ 其他地點（自己輸入）"              # 地點選單最後一個選項
 
 # 「還缺幾人」的選項：1 到 MAX_PEOPLE-1（一團最多 4 人，扣掉發起人自己）
@@ -128,7 +128,7 @@ def join_area(trip, name, key_prefix):
 def show_chat(trip, name, now_text):
     """團內留言板：顯示這團的留言，下面可以輸入新留言。只會在「我的共乘」出現，所以只有團裡的人看得到。"""
     messages = trip_data.get_messages(trip)
-    with st.expander("💬 團內留言板（" + str(len(messages)) + " 則）", expanded=True):
+    with st.expander("💬 團內留言板（" + str(len(messages)) + " 則）", expanded=False):
         if len(messages) == 0:
             st.caption("還沒有留言。可以討論在哪裡集合、誰坐前座等等。")
         for message in messages:
@@ -148,6 +148,7 @@ def show_chat(trip, name, now_text):
             result = trip_data.add_message(latest, trip["trip_id"], name, text, now_text)
             if result == "留言成功":
                 trip_data.save_trips(latest, DATA_FILE)
+                st.session_state["message"] = "留言已送出。"
                 st.rerun()
             else:
                 st.error(result)
@@ -199,7 +200,6 @@ def show_publish_page(trips, name, today_text, now_time, date_options):
     """分頁 1：用表單發起共乘團。"""
     # 先給每個選單預設值
     set_default("pub_date", date_options, date_options[0])
-    set_default("pub_time", TIME_OPTIONS, "08:30")
     places = trip_data.all_locations(trips)          # 預設地點 + 大家新增過的地點
     place_options = places + [NEW_PLACE]             # 選單最後加上「其他地點」
     set_default("pub_start", place_options, places[0])
@@ -208,7 +208,12 @@ def show_publish_page(trips, name, today_text, now_time, date_options):
 
     st.subheader("📝 發起共乘團")
     trip_date = st.selectbox("日期", date_options, key="pub_date", format_func=date_label)
-    trip_time = st.selectbox("出發時間", TIME_OPTIONS, key="pub_time")
+    trip_time = st.time_input(
+        "出發時間",
+        value=datetime.strptime("08:30", "%H:%M").time(),
+        step=timedelta(minutes=10),
+        key="pub_time_input",
+    ).strftime("%H:%M")
     start = st.selectbox("出發地", place_options, key="pub_start")
     if start == NEW_PLACE:                           # 選了「其他地點」，才出現輸入框
         start = st.text_input("輸入出發地名稱（最多 " + str(MAX_PLACE_LENGTH) + " 字）", key="pub_start_new")
@@ -236,43 +241,108 @@ def show_publish_page(trips, name, today_text, now_time, date_options):
 
 
 def show_search_page(trips, name, today_text, now_time, date_options):
-    """分頁 2：用日期、目的地和時間搜尋共乘團。"""
-    set_default("search_date", date_options, date_options[0])
+    """分頁 2：瀏覽所有可加入的團，也可以用條件或 AI 縮小範圍。"""
+    search_date_options = ["不限日期"] + date_options
     places = trip_data.all_locations(trips)
-    start_options = [""] + places
-    set_default("search_start", start_options, "")
-    set_default("search_dest", places, LOCATIONS[len(LOCATIONS) - 1])
-    set_default("search_time", TIME_OPTIONS, "08:30")
-    if "search_range" not in st.session_state:
-        st.session_state["search_range"] = DEFAULT_TIME_RANGE
+    destination_options = ["不限目的地"] + places
+    start_options = ["不限出發地"] + places
+    set_default("search_date", search_date_options, "不限日期")
+    set_default("search_start", start_options, "不限出發地")
+    set_default("search_dest", destination_options, "不限目的地")
+    if "search_use_time" not in st.session_state:
+        st.session_state["search_use_time"] = False
+    if "search_time_range" not in st.session_state:
+        st.session_state["search_time_range"] = DEFAULT_TIME_RANGE
 
-    st.subheader("🔍 搜尋條件")
-    search_date = st.selectbox("日期", date_options, key="search_date", format_func=date_label)
-    search_start = st.selectbox("出發地（選填；留白表示不限）", start_options, key="search_start")
-    destination = st.selectbox("目的地", places, key="search_dest")
-    want_time = st.selectbox("大概幾點出發", TIME_OPTIONS, key="search_time")
-    time_range = st.slider("可以接受前後差幾分鐘", 0, 120, step=10, key="search_range")
+    st.subheader("🔍 找共乘")
+    st.caption("先瀏覽目前有空位的行程；也可以用條件篩選，或輸入一句話讓 AI 協助填入搜尋條件。")
 
-    # 條件一改，Streamlit 就會重新執行，結果自動更新，不用另外按搜尋
-    results = trip_data.search_trips(trips, search_date, destination, want_time,
-                                     time_range, today_text, now_time, search_start)
-    st.write("找到 " + str(len(results)) + " 團（時間越接近越前面，額滿的排最後）")
-    if len(results) == 0:
-        st.info("這個時段還沒有人揪團，可以到「發起共乘」自己開一團！")
+    with st.form("ai_search_form"):
+        search_sentence = st.text_input(
+            "用一句話搜尋（例如：明天早上 8 點半從正門到高鐵）",
+            key="ai_search_sentence",
+        )
+        ai_search = st.form_submit_button("✨ AI 整理搜尋條件")
+
+    if ai_search:
+        result = ai_helper.parse_search_sentence(
+            search_sentence, date_label(today_text), date_options, places
+        )
+        if "error" in result:
+            st.error(result["error"])
+        elif len(result["missing"]) > 0:
+            st.warning("AI 尚未辨識：" + "、".join(result["missing"]) + "。請改寫句子或手動選擇條件。")
+        else:
+            st.session_state["search_date"] = result["date"]
+            st.session_state["search_dest"] = result["destination"]
+            st.session_state["search_use_time"] = True
+            st.session_state["search_time_input"] = datetime.strptime(
+                result["time"], "%H:%M"
+            ).time()
+            st.session_state["message"] = "AI 已整理搜尋條件，請確認下方篩選內容。"
+            st.rerun()
+
+    if not ai_helper.ai_is_ready():
+        st.caption("AI 需要設定 Azure OpenAI 金鑰；尚未設定時，仍可使用下方手動篩選。")
+
+    with st.expander("篩選條件", expanded=False):
+        filter_columns = st.columns(2)
+        with filter_columns[0]:
+            search_date = st.selectbox(
+                "日期",
+                search_date_options,
+                key="search_date",
+                format_func=lambda value: "不限日期" if value == "不限日期" else date_label(value),
+            )
+            search_dest = st.selectbox("目的地", destination_options, key="search_dest")
+        with filter_columns[1]:
+            search_start = st.selectbox("出發地", start_options, key="search_start")
+            use_time = st.checkbox("依照希望出發時間篩選", key="search_use_time")
+
+        want_time = ""
+        time_range = st.session_state["search_time_range"]
+        if use_time:
+            if "search_time_input" not in st.session_state:
+                st.session_state["search_time_input"] = datetime.strptime(
+                    "08:30", "%H:%M"
+                ).time()
+            time_column, range_column = st.columns(2)
+            with time_column:
+                want_time = st.time_input(
+                    "希望出發時間",
+                    step=timedelta(minutes=10),
+                    key="search_time_input",
+                ).strftime("%H:%M")
+            with range_column:
+                time_range = st.slider(
+                    "可接受前後差幾分鐘", 0, 120, step=10, key="search_time_range"
+                )
+
+    selected_date = "" if search_date == "不限日期" else search_date
+    selected_start = "" if search_start == "不限出發地" else search_start
+    selected_destination = "" if search_dest == "不限目的地" else search_dest
+    results = trip_data.search_trips(
+        trips,
+        selected_date,
+        selected_destination,
+        want_time,
+        time_range,
+        today_text,
+        now_time,
+        selected_start,
+    )
+    available = []
     for trip in results:
+        if not trip_data.is_full(trip):
+            available.append(trip)
+
+    st.write("目前有 " + str(len(available)) + " 團符合條件且還有空位")
+    if len(available) == 0:
+        st.info("目前沒有符合條件且有空位的團。可以調整篩選條件，或到「發起共乘」自己開一團。")
+    for trip in available:
         with st.container(border=True):
             show_trip(trip, False, want_time)
             join_area(trip, name, "search_")
-
-    st.divider()
-    with st.expander("📋 看所有還有名額的共乘團"):
-        upcoming = trip_data.upcoming_trips(trips, today_text, now_time)
-        if len(upcoming) == 0:
-            st.write("目前還沒有。")
-        for trip in upcoming:
-            with st.container(border=True):
-                show_trip(trip, False, "")
-                join_area(trip, name, "all_")
 
 
 def show_my_page(trips, name, now_text):

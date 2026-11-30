@@ -27,8 +27,59 @@ from config import LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 # ---------- 讀寫檔案 ----------
 
+SUPABASE_TABLE = "app_data"
+_supabase_client = None
+_supabase_credentials = None
+
+
+def _supabase_settings():
+    """有設定 Supabase 網址和金鑰才使用雲端；兩者都沒設定就使用本機 JSON。"""
+    url = os.environ.get("SUPABASE_URL", "").strip()
+    key = os.environ.get("SUPABASE_KEY", "").strip()
+    if url == "" and key == "":
+        return None
+    if url == "" or key == "":
+        raise RuntimeError("Supabase 設定不完整，請同時設定 SUPABASE_URL 和 SUPABASE_KEY。")
+    return url, key
+
+
+def _get_supabase_client():
+    """建立並重用 Supabase 連線。金鑰只從環境變數或 Streamlit Secrets 讀取。"""
+    global _supabase_client, _supabase_credentials
+    credentials = _supabase_settings()
+    if credentials is None:
+        raise RuntimeError("尚未設定 Supabase 連線。")
+    if _supabase_client is None or _supabase_credentials != credentials:
+        from supabase import create_client
+
+        _supabase_client = create_client(credentials[0], credentials[1])
+        _supabase_credentials = credentials
+    return _supabase_client
+
+
+def _load_cloud_data(data_name, default_value):
+    response = (
+        _get_supabase_client()
+        .table(SUPABASE_TABLE)
+        .select("data")
+        .eq("name", data_name)
+        .execute()
+    )
+    if len(response.data) == 0:
+        return default_value
+    return response.data[0]["data"]
+
+
+def _save_cloud_data(data_name, value):
+    _get_supabase_client().table(SUPABASE_TABLE).upsert(
+        {"name": data_name, "data": value}
+    ).execute()
+
+
 def load_trips(path):
-    """讀取所有共乘團，回傳一個 list。檔案還不存在就回傳空 list。"""
+    """雲端設定完成時從 Supabase 讀取，否則讀本機 JSON。"""
+    if _supabase_settings() is not None:
+        return _load_cloud_data("trips", [])
     if not os.path.exists(path):
         return []
     with open(path, "r", encoding="utf-8") as f:
@@ -37,7 +88,10 @@ def load_trips(path):
 
 
 def save_trips(trips, path):
-    """把所有共乘團寫回檔案。"""
+    """雲端設定完成時寫入 Supabase，否則寫本機 JSON。"""
+    if _supabase_settings() is not None:
+        _save_cloud_data("trips", trips)
+        return
     with open(path, "w", encoding="utf-8") as f:
         # ensure_ascii=False：中文才不會變成 中 這種符號
         # indent=2：存檔時排整齊，打開檔案比較好讀
@@ -49,7 +103,9 @@ def save_trips(trips, path):
 # users 是一個 dict，例如 {"阿華": "1234", "小明": "5678"}，存在 users.json。
 
 def load_users(path):
-    """讀取所有人的代碼，回傳 dict。檔案還不存在就回傳空 dict。"""
+    """雲端設定完成時從 Supabase 讀取，否則讀本機 JSON。"""
+    if _supabase_settings() is not None:
+        return _load_cloud_data("users", {})
     if not os.path.exists(path):
         return {}
     with open(path, "r", encoding="utf-8") as f:
@@ -58,7 +114,10 @@ def load_users(path):
 
 
 def save_users(users, path):
-    """把所有人的代碼寫回檔案。"""
+    """雲端設定完成時寫入 Supabase，否則寫本機 JSON。"""
+    if _supabase_settings() is not None:
+        _save_cloud_data("users", users)
+        return
     with open(path, "w", encoding="utf-8") as f:
         json.dump(users, f, ensure_ascii=False, indent=2)
 
@@ -371,28 +430,34 @@ def add_message(trips, trip_id, name, text, now_text):
 
 def search_trips(trips, date, destination, want_time, time_range, today, now_time, start=""):
     """
-    找出同一天、同目的地、時間相差在範圍內的團；start 有值時也比對出發地。
-    start 預設空字串，代表不限制出發地。
-    還有名額的排前面（時間越接近越前面），額滿的排最後。
+    找出符合條件的團；date、destination、want_time 或 start 是空字串時代表不限制。
+    有輸入希望時間時，依時間差排序；否則依日期和時間排序。
+    還有名額的排前面，額滿的排最後。
     """
     open_trips = []
     open_keys = []
     full_trips = []
     full_keys = []
-    want = time_to_minutes(want_time)
+    if want_time != "":
+        want = time_to_minutes(want_time)
 
     for trip in trips:
         if is_past(trip, today, now_time) or is_cancelled(trip):
             continue
-        if trip["date"] != date or trip["destination"] != destination:
+        if date != "" and trip["date"] != date:
+            continue
+        if destination != "" and trip["destination"] != destination:
             continue
         if start != "" and trip["start"] != start:
             continue
-        difference = time_to_minutes(trip["time"]) - want
-        if difference < 0:
-            difference = -difference          # 取絕對值
-        if difference > time_range:
-            continue
+        if want_time == "":
+            difference = trip["date"] + " " + trip["time"]
+        else:
+            difference = time_to_minutes(trip["time"]) - want
+            if difference < 0:
+                difference = -difference      # 取絕對值
+            if difference > time_range:
+                continue
         if is_full(trip):
             full_trips.append(trip)
             full_keys.append(difference)
