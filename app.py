@@ -17,7 +17,7 @@ st.markdown(
     """
     <style>
     [data-testid="stAppViewContainer"] {
-        background: linear-gradient(145deg, #f3faf7 0%, #f8fafc 58%, #f2f7f6 100%);
+        background: linear-gradient(145deg, #f8f9fc 0%, #fbfafc 58%, #fdf6f7 100%);
     }
     [data-testid="stHeader"] {
         background: transparent;
@@ -28,20 +28,19 @@ st.markdown(
         padding-bottom: 3rem;
     }
     [data-testid="stSidebar"] {
-        background: #f1f5f3;
-        border-right: 1px solid #e1e9e5;
+        background: #f3f5fa;
+        border-right: 1px solid #e0e5ef;
     }
     .carpool-hero {
         display: flex;
         align-items: center;
         gap: 1rem;
-        background: linear-gradient(115deg, #e5f2ed, #f1f7f4);
-        border: 1px solid #d7e8e0;
-        border-left: 5px solid #14766d;
+        background: linear-gradient(110deg, #dde5f2 0%, #e9e0eb 54%, #f8dde1 100%);
+        border: 1px solid #e8d8e0;
         border-radius: 18px;
         padding: 0.9rem 1.2rem;
         margin-bottom: 1rem;
-        color: #203632;
+        color: #002c7c;
     }
     .carpool-hero .hero-icon {
         display: flex;
@@ -50,83 +49,114 @@ st.markdown(
         flex: 0 0 3.5rem;
         height: 3.5rem;
         border-radius: 15px;
-        background: #14766d;
-        color: #ffffff;
+        background: rgba(255, 255, 255, 0.58);
+        color: #002c7c;
         font-size: 1.8rem;
     }
     .carpool-hero .eyebrow {
-        color: #14766d;
+        color: #3c508c;
         font-size: 0.68rem;
         font-weight: 700;
         letter-spacing: 0.12em;
         margin-bottom: 0.2rem;
     }
     .carpool-hero h1 {
-        color: #203632 !important;
+        color: #002c7c !important;
         font-size: 1.7rem;
         line-height: 1.25;
         margin: 0;
         padding: 0;
     }
     .carpool-hero p {
-        color: #526a63;
+        color: #4d5572;
         font-size: 0.9rem;
         margin: 0.2rem 0 0;
     }
     [data-testid="stTabs"] [role="tablist"] {
         gap: 0.8rem;
         border-bottom: 0;
-        background: #eaf0ed;
+        background: #ffffff;
         padding: 0.3rem;
-        border-radius: 13px;
+        border: 1px solid #e3e6ef;
+        border-radius: 999px;
     }
-    [data-testid="stTabs"] button[role="tab"] {
+    [data-testid="stTabs"] [role="tab"] {
         margin-right: 1.25rem;
-        border-radius: 10px;
-        color: #4b625b;
+        border-radius: 999px;
+        color: #38415b;
         font-weight: 650;
         padding: 0.6rem 1.15rem;
     }
-    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-        background: #ffffff;
-        color: #126b63;
-        box-shadow: 0 2px 6px rgba(32, 54, 50, 0.08);
+    [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+        background: linear-gradient(110deg, #002c7c, #3c508c) !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 8px rgba(0, 44, 124, 0.16);
     }
-    [data-testid="stTextInput"] input,
-    [data-testid="stNumberInput"] input,
-    [data-testid="stTimeInput"] input {
-        border-radius: 10px;
+    [data-testid="stTextInput"] [data-baseweb="input"],
+    [data-testid="stNumberInput"] [data-baseweb="input"],
+    [data-testid="stTimeInput"] [data-baseweb="input"] {
+        border-color: #d9e0ec;
+        border-radius: 12px;
+    }
+    [data-testid="stTextInput"] [data-baseweb="input"]:focus-within,
+    [data-testid="stNumberInput"] [data-baseweb="input"]:focus-within,
+    [data-testid="stTimeInput"] [data-baseweb="input"]:focus-within {
+        border-color: #6a78a6;
+        box-shadow: 0 0 0 1px #6a78a6;
     }
     [data-testid="stButton"] button,
     [data-testid="stFormSubmitButton"] button {
-        border-radius: 10px;
+        border-radius: 999px;
         font-weight: 650;
         transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+    [data-testid="stBaseButton-primary"] {
+        background: linear-gradient(105deg, #002c7c, #3c508c);
+        border: 0;
+        color: #ffffff;
+    }
+    [data-testid="stBaseButton-secondary"] {
+        background: #ffffff;
+        border: 1.5px solid #d2aab4;
+        color: #002c7c;
+    }
+    [data-testid="stFormSubmitButton"] [data-testid="stBaseButton-secondary"] {
+        background: linear-gradient(105deg, #3c508c, #696b98);
+        border: 0;
+        color: #ffffff;
     }
     [data-testid="stButton"] button:hover,
     [data-testid="stFormSubmitButton"] button:hover {
         transform: translateY(-1px);
-        box-shadow: 0 5px 14px rgba(15, 118, 110, 0.14);
+        box-shadow: 0 5px 14px rgba(0, 44, 124, 0.16);
     }
     [data-testid="stVerticalBlockBorderWrapper"] {
         border-radius: 16px;
-        border-color: #dfe9e4;
-        background: rgba(255, 255, 255, 0.94);
-        box-shadow: 0 4px 14px rgba(32, 54, 50, 0.04);
+        border-color: #e2e6ef;
+        background: rgba(255, 255, 255, 0.97);
+        box-shadow: 0 4px 14px rgba(0, 44, 124, 0.05);
     }
     [data-testid="stExpander"] {
         border-radius: 12px;
-        border-color: #dfe9e4;
-        background: rgba(255, 255, 255, 0.82);
+        border-color: #e1e4ee;
+        background: rgba(255, 255, 255, 0.92);
     }
     [data-testid="stMetric"] {
-        border: 1px solid #dfe9e4;
+        border: 1px solid #e7d5dc;
         border-radius: 14px;
-        background: #ffffff;
+        background: linear-gradient(145deg, #edf1f8, #fbe9eb);
         padding: 0.8rem 1rem;
+    }
+    [data-testid="stMetricValue"] {
+        color: #002c7c;
     }
     [data-testid="stAlert"] {
         border-radius: 12px;
+    }
+    [data-testid="stAlertContainer"] {
+        background: #f8e9ed !important;
+        border-radius: 12px;
+        color: #283452;
     }
     @media (max-width: 640px) {
         .carpool-hero {
@@ -320,7 +350,7 @@ def check_login(name, code):
     result = trip_data.login(users, name, code)
     if result == "新使用者":
         trip_data.save_users(users, USER_FILE)
-        st.success("歡迎！已記住「" + name + "」的代碼，下次請輸入同一組。")
+        st.success("登入設定完成，之後請使用相同姓名與代碼登入。")
         return name
     if result == "登入成功":
         st.success("已登入：" + name)
@@ -495,9 +525,6 @@ def show_search_page(trips, name, today_text, now_time, date_options):
         st.session_state["clear_search"] = True
         st.rerun()
 
-    if not ai_helper.ai_is_ready():
-        st.caption("AI 需要設定 OpenRouter API 金鑰；尚未設定時，仍可使用下方手動篩選。")
-
     with st.expander("篩選條件", expanded=False):
         filter_columns = st.columns(2)
         with filter_columns[0]:
@@ -640,11 +667,11 @@ def main():
     with st.sidebar:
         st.markdown("### 👋 登入共乘小幫手")
         with st.form("login_form"):
-            name_input = st.text_input("你的名字（Demo 請用假名）", key="user_name").strip()
-            code = st.text_input("四位數代碼（像簡單的密碼）", key="user_code",
+            name_input = st.text_input("姓名", key="user_name").strip()
+            code = st.text_input("四位數登入代碼", key="user_code",
                                  type="password", max_chars=4)
-            st.caption("第一次用這個名字時，網站會記住你的代碼；之後要輸入同一組代碼才能用。"
-                       "請不要用真的密碼。換一組名字和代碼，就可以假裝成另一位同學。")
+            st.caption("首次登入會建立姓名與代碼的配對；之後請使用相同資料登入。"
+                       "此代碼不等同校務帳號驗證，請勿與其他服務共用。")
             submitted = st.form_submit_button("登入")
         if submitted:
             st.session_state["logged_in_name"] = check_login(name_input, code)
