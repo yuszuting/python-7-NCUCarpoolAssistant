@@ -6,6 +6,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import httpx
+
 import ai_helper
 
 DATES = ["2026-11-29", "2026-11-30", "2026-12-01"]
@@ -33,59 +35,68 @@ def fake_error(system_prompt, user_text):
     return {"error": "連不上 AI"}
 
 
-# 0. Gemini 呼叫會使用金鑰、JSON 輸出模式，而且測試不會真的連線
+# 0. OpenRouter 呼叫會使用金鑰、JSON Schema，而且測試不會真的連線
 with patch.dict("os.environ", {}, clear=True):
     assert not ai_helper.ai_is_ready()
     assert "error" in ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
-mock_response = SimpleNamespace(text='{"date":"2026-12-01"}')
+mock_response = SimpleNamespace(
+    choices=[SimpleNamespace(message=SimpleNamespace(content='{"date":"2026-12-01"}'))]
+)
 mock_client = Mock()
-mock_client.models.generate_content.return_value = mock_response
-with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}, clear=True):
-    with patch("ai_helper.genai.Client", return_value=mock_client) as create_client:
+mock_client.chat.completions.create.return_value = mock_response
+with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}, clear=True):
+    with patch("ai_helper.OpenAI", return_value=mock_client) as create_client:
         result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
         assert result == {"date": "2026-12-01"}
-        create_client.assert_called_once_with(api_key="test-key")
-        request = mock_client.models.generate_content.call_args.kwargs
-        assert request["model"] == "gemini-3.8-flash"
-        assert request["config"].response_mime_type == "application/json"
+        create_client.assert_called_once_with(
+            api_key="test-key",
+            base_url="https://openrouter.ai/api/v1",
+            max_retries=1,
+            timeout=30.0,
+        )
+        request = mock_client.chat.completions.create.call_args.kwargs
+        assert request["model"] == "openai/gpt-oss-20b"
+        assert request["messages"] == [
+            {"role": "system", "content": "只回傳 JSON"},
+            {"role": "user", "content": "明天到高鐵"},
+        ]
+        assert request["response_format"]["type"] == "json_schema"
+        assert request["response_format"]["json_schema"]["strict"]
+        assert request["response_format"]["json_schema"]["schema"]["required"] == [
+            "date", "time", "start", "destination", "need"
+        ]
+        assert request["response_format"]["json_schema"]["schema"]["additionalProperties"] is False
 with patch("ai_helper.st.secrets", {
-    "GEMINI_API_KEY": "cloud-key",
-    "GEMINI_MODEL": "gemini-2.5-flash",
+    "OPENROUTER_API_KEY": "cloud-key",
+    "OPENROUTER_MODEL": "provider/test-model",
 }):
     with patch.dict("os.environ", {}, clear=True):
         assert ai_helper.ai_is_ready()
-        with patch("ai_helper.genai.Client", return_value=mock_client) as create_client:
+        with patch("ai_helper.OpenAI", return_value=mock_client) as create_client:
             ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
-            create_client.assert_called_once_with(api_key="cloud-key")
-            request = mock_client.models.generate_content.call_args.kwargs
-            assert request["model"] == "gemini-2.5-flash"
-server_error = ai_helper.errors.ServerError(
-    503, {"status": "UNAVAILABLE", "message": "Backend overloaded"}
-)
-with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}, clear=True):
-    with patch("ai_helper.time_module.sleep"):
-        with patch("ai_helper.genai.Client", side_effect=server_error):
-            result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
-            assert "503 (UNAVAILABLE)" in result["error"]
-            assert "Backend overloaded" in result["error"]
-
-fallback_client = Mock()
-fallback_client.models.generate_content.return_value = mock_response
-with patch("ai_helper.st.secrets", {
-    "GEMINI_API_KEY": "test-key",
-    "GEMINI_MODEL": "gemini-3.8-flash",
-}):
-    with patch("ai_helper.time_module.sleep"):
-        with patch(
-            "ai_helper.genai.Client",
-            side_effect=[server_error, server_error, fallback_client],
-        ) as create_client:
-            result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
-            assert result == {"date": "2026-12-01"}
-            assert create_client.call_count == 3
-            request = fallback_client.models.generate_content.call_args.kwargs
-            assert request["model"] == "gemini-3.6-flash"
-print("✓ Gemini SDK 呼叫設定正確（使用假連線）")
+            request = mock_client.chat.completions.create.call_args.kwargs
+            assert request["model"] == "provider/test-model"
+with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}, clear=True):
+    with patch(
+        "ai_helper.OpenAI",
+        side_effect=ai_helper.APIStatusError(
+            "service unavailable",
+            response=httpx.Response(
+                503,
+                request=httpx.Request(
+                    "POST", "https://openrouter.ai/api/v1/chat/completions"
+                ),
+            ),
+            body={"error": "service unavailable"},
+        ),
+    ):
+        result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
+        assert "HTTP 503" in result["error"]
+with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}, clear=True):
+    with patch("ai_helper.OpenAI", side_effect=RuntimeError("offline")):
+        result = ai_helper.call_ai("只回傳 JSON", "明天到高鐵")
+        assert "OpenRouter API 呼叫失敗" in result["error"]
+print("✓ OpenRouter SDK 呼叫設定正確（使用假連線）")
 
 # 1. 時間檢查：對齊到 10 分鐘，格式不對就回傳 ""
 assert ai_helper.clean_time("08:35") == "08:30"

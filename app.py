@@ -496,7 +496,7 @@ def show_search_page(trips, name, today_text, now_time, date_options):
         st.rerun()
 
     if not ai_helper.ai_is_ready():
-        st.caption("AI 需要設定 Gemini API 金鑰；尚未設定時，仍可使用下方手動篩選。")
+        st.caption("AI 需要設定 OpenRouter API 金鑰；尚未設定時，仍可使用下方手動篩選。")
 
     with st.expander("篩選條件", expanded=False):
         filter_columns = st.columns(2)

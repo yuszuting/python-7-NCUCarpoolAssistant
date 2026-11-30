@@ -2,14 +2,12 @@
 # 呼叫 AI 的程式都放在這裡。AI 只做一件事：把使用者打的「一句話」整理成欄位。
 # 例：「12/1 早上8:30 正門到高鐵 缺2」→ 日期、時間、出發地、目的地、人數
 #
-# 使用 Gemini API，金鑰從 Streamlit Secrets 或本機環境變數讀取，不寫在程式裡。
+# 使用 OpenRouter API，金鑰從 Streamlit Secrets 或本機環境變數讀取，不寫在程式裡。
 # 沒有設定金鑰時，網站照樣可以手動填表，只是 AI 按鈕會顯示提示。
 
 import json
 import os
-import time as time_module
-from google import genai
-from google.genai import errors, types
+from openai import APIStatusError, OpenAI
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
@@ -29,8 +27,8 @@ def _get_setting(name, default=""):
 
 
 def ai_is_ready():
-    """檢查 Gemini API key 是否已設定。"""
-    return _get_setting("GEMINI_API_KEY") != ""
+    """檢查 OpenRouter API key 是否已設定。"""
+    return _get_setting("OPENROUTER_API_KEY") != ""
 
 
 def call_ai(system_prompt, user_text):
@@ -38,64 +36,65 @@ def call_ai(system_prompt, user_text):
     把「規則」(system_prompt) 和「使用者的一句話」(user_text) 送給 AI，
     回傳 AI 整理好的 dict。出錯時回傳 {"error": "錯誤說明"}。
     """
-    api_key = _get_setting("GEMINI_API_KEY")
+    api_key = _get_setting("OPENROUTER_API_KEY")
     if not api_key:
-        return {"error": "AI 還沒設定 Gemini API 金鑰，請先用下面的表單手動填寫。"}
+        return {"error": "AI 還沒設定 OpenRouter API 金鑰，請先用下面的表單手動填寫。"}
 
-    primary_model = _get_setting("GEMINI_MODEL", "gemini-3.8-flash")
-    models = [primary_model]
-    if primary_model != "gemini-3.6-flash":
-        models.append("gemini-3.6-flash")
-
-    # 伺服器忙碌時先重試一次；主要模型回報 503 時再切換備援模型。
-    response = None
-    for model_index, model in enumerate(models):
-        for attempt in range(2):
-            try:
-                client = genai.Client(api_key=api_key)
-                response = client.models.generate_content(
-                    model=model,
-                    contents=user_text,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_prompt,
-                        response_mime_type="application/json",
-                    ),
-                )
-                break                               # 成功就不用再試
-            except errors.APIError as error:
-                detail = error.message if error.message is not None else "沒有提供詳細說明"
-                technical = "（Gemini " + str(error.code) + " (" + str(error.status) + ")：" + detail + "）"
-                busy = error.code == 503 or error.code == 429 or error.code == 500
-                if busy and attempt == 0:
-                    time_module.sleep(1)            # 太忙：等一下再試一次
-                    continue
-                if error.code == 503 and model_index + 1 < len(models):
-                    break                           # 主要模型過載，改試備援模型
-                if busy:
-                    return {"error": "AI 目前太多人使用，暫時忙不過來。請過一會兒再試，或直接用下方的篩選條件。" + technical}
-                return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。" + technical}
-            except Exception as error:
-                return {
-                    "error": "AI 暫時無法使用，請直接用下方的篩選條件。（" + type(error).__name__
-                    + "：" + str(error) + "）"
-                }
-        if response is not None:
-            break
-    if response is None:
-        return {"error": "AI 暫時無法使用，請直接用下方的篩選條件。"}
+    schema = {
+        "type": "object",
+        "properties": {
+            "date": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "time": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "start": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "destination": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "need": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+        },
+        "required": ["date", "time", "start", "destination", "need"],
+        "additionalProperties": False,
+    }
 
     try:
-        text = response.text
-    except Exception:
-        text = None
+        client = OpenAI(
+            api_key=api_key,
+            base_url="https://openrouter.ai/api/v1",
+            max_retries=1,
+            timeout=30.0,
+        )
+        response = client.chat.completions.create(
+            model=_get_setting("OPENROUTER_MODEL", "openai/gpt-oss-20b"),
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_text},
+            ],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "carpool_conditions",
+                    "strict": True,
+                    "schema": schema,
+                },
+            },
+        )
+    except APIStatusError as error:
+        return {
+            "error": "OpenRouter API 回傳 HTTP " + str(error.status_code) + "：" + str(error)
+        }
+    except Exception as error:
+        return {
+            "error": "OpenRouter API 呼叫失敗（" + type(error).__name__ + "）：" + str(error)
+        }
+
+    if not response.choices:
+        return {"error": "OpenRouter 沒有回答，請再試一次，或直接用下方的篩選條件。"}
+    text = response.choices[0].message.content
     if text is None or text.strip() == "":
-        return {"error": "AI 沒有回答，請再試一次，或直接用下方的篩選條件。"}
+        return {"error": "OpenRouter 沒有回答，請再試一次，或直接用下方的篩選條件。"}
     try:
         result = json.loads(text)
     except json.JSONDecodeError:
         return {"error": "AI 的回答看不懂，請再試一次，或直接用下方的篩選條件。"}
     if not isinstance(result, dict):
-        return {"error": "Gemini 回傳的格式不是 JSON 物件，請再試一次或手動填寫。"}
+        return {"error": "OpenRouter 回傳的格式不是 JSON 物件，請再試一次或手動填寫。"}
     return result
 
 

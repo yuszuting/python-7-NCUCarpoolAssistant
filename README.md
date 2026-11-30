@@ -29,7 +29,7 @@ python3 test_ai_helper.py
 
 找團頁可輸入「明天早上 8 點半從正門到高鐵」等句子，AI 會整理日期、目的地和時間，再由使用者確認篩選條件。AI 只協助整理輸入，實際行程仍由網站資料搜尋；AI 無法使用時，可照常手動篩選。
 
-此功能使用 Gemini API 和 Google Gen AI Python SDK。先到 [Google AI Studio](https://aistudio.google.com/apikey) 建立 API key，並在 Streamlit Secrets 設定 `GEMINI_API_KEY`。預設模型為 `gemini-3.8-flash`，也可選擇設定 `GEMINI_MODEL`。主要模型回報 HTTP 503 時，程式會重試一次，再改用 `gemini-3.6-flash` 備援。金鑰不要寫進程式或上傳到 GitHub。未設定金鑰時，網站會提示改用手動篩選。
+此功能透過 OpenRouter API 和 OpenAI Python SDK 呼叫 AI。先到 [OpenRouter 金鑰設定](https://openrouter.ai/settings/keys) 建立 API key，並在 Streamlit Secrets 設定 `OPENROUTER_API_KEY`。預設模型為 `openai/gpt-oss-20b`，也可選擇設定 `OPENROUTER_MODEL`。此模型支援 JSON Schema，OpenRouter 會在該模型可用的服務提供者間路由；若服務或額度有問題，仍可能無法完成請求。每次呼叫最多重試一次，並於 30 秒逾時，不會無限重問。模型及服務提供者的費用、額度與資料政策可能不同，使用前請查看 OpenRouter 說明。金鑰不要寫進程式或上傳到 GitHub。未設定金鑰時，網站會提示改用手動篩選。
 
 ## 部署到網頁並持續更新
 
@@ -46,10 +46,10 @@ python3 test_ai_helper.py
 ```toml
 SUPABASE_URL = "你的 Supabase Project URL"
 SUPABASE_KEY = "你的 Supabase Secret／service_role key"
-GEMINI_API_KEY = "你的 Gemini API key"
+OPENROUTER_API_KEY = "你的 OpenRouter API key"
 ```
 
-`GEMINI_MODEL` 為選用設定；預設使用 `gemini-3.8-flash`。主要模型遇到 HTTP 503 時會自動切換到 `gemini-3.6-flash`。API key 請只放在 Streamlit Secrets，不要提交到 GitHub。
+`OPENROUTER_MODEL` 為選用設定；預設使用 `openai/gpt-oss-20b`。API key 請只放在 Streamlit Secrets，不要提交到 GitHub。
 
 ### 後續更新
 
@@ -60,7 +60,8 @@ GEMINI_API_KEY = "你的 Gemini API key"
 - 部署後第一次使用時，Supabase 資料表是空的；本機 `trips.json` 和 `users.json` 不會自動搬上雲端。
 - 共乘資料與 Demo 代碼以 JSON 格式儲存在 Supabase。這種做法適合課堂展示；多人同時修改資料時可能互相覆蓋，不適合正式營運。
 - 網址可被其他人開啟；目前的名字加四位數代碼只是 Demo 登入，不是正式帳號安全機制。請只用假名字、測試資料和非個人密碼，不要輸入電話等個資。
-- Supabase key 和 Gemini API key 只能放在 Streamlit Secrets 或本機未追蹤的 `.streamlit/secrets.toml`，不要貼在聊天、程式碼或 GitHub。
+- Supabase key 和 OpenRouter API key 只能放在 Streamlit Secrets 或本機未追蹤的 `.streamlit/secrets.toml`，不要貼在聊天、程式碼或 GitHub。
+- AI 請求會送往 OpenRouter 及其模型服務提供者；不要輸入真實姓名、電話或其他敏感個資。
 
 ## 檔案說明
 
@@ -68,7 +69,7 @@ GEMINI_API_KEY = "你的 Gemini API key"
 | --- | --- |
 | `app.py` | 網頁畫面：三個分頁、按鈕、卡片 |
 | `trip_data.py` | 規則：讀寫本機 JSON 或 Supabase、檢查資料、加入、退出、搜尋、算車資 |
-| `ai_helper.py` | AI 搜尋句解析、檢查欄位並呼叫 Gemini API |
+| `ai_helper.py` | AI 搜尋句解析、檢查欄位並呼叫 OpenRouter API |
 | `config.py` | 設定：地點清單、人數上限、搜尋時間範圍 |
 | `test_trip_data.py` | 測試 `trip_data.py` |
 | `test_ai_helper.py` | 測試 AI 回答的檢查（用假 AI，不需要金鑰） |
