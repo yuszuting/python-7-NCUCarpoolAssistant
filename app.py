@@ -8,6 +8,9 @@ from datetime import date, datetime, timedelta
 import streamlit as st
 
 import trip_data
+
+from statistics_dashboard import show_statistics_page
+
 from config import DATA_FILE, USER_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗")
@@ -352,13 +355,17 @@ def main():
     show_message()
     trips = trip_data.load_trips(DATA_FILE)
 
-    tab1, tab2, tab3 = st.tabs(["發起共乘", "找共乘", "我的共乘"])
+    tab1, tab2, tab3, tab4 = st.tabs(
+    ["發起共乘", "找共乘", "我的共乘", "📊 數據分析"])
+
     with tab1:
         show_publish_page(trips, name, today_text, now_time, date_options)
     with tab2:
         show_search_page(trips, name, today_text, now_time, date_options)
     with tab3:
         show_my_page(trips, name, now_text)
+    with tab4:
+        show_statistics_page(trips, name)
 
 
 main()
