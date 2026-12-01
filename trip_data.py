@@ -21,6 +21,7 @@
 
 import json
 import os
+from datetime import date
 
 from config import LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
@@ -466,6 +467,38 @@ def search_trips(trips, date, destination, want_time, time_range, today, now_tim
             open_keys.append(difference)
 
     return sort_trips(open_trips, open_keys) + sort_trips(full_trips, full_keys)
+
+
+def recommend_alternative_trips(trips, destination, want_date, want_time, today, now_time, start=""):
+    """找出同目的地、同出發地（若有指定）的近期有空位行程，依日期與時間接近程度排序。"""
+    if destination == "":
+        return []
+
+    candidates = []
+    keys = []
+    target_date = date.fromisoformat(want_date) if want_date != "" else None
+    target_time = time_to_minutes(want_time) if want_time != "" else None
+
+    for trip in trips:
+        if is_past(trip, today, now_time) or is_full(trip) or is_cancelled(trip):
+            continue
+        if trip["destination"] != destination:
+            continue
+        if start != "" and trip["start"] != start:
+            continue
+
+        day_distance = 0
+        if target_date is not None:
+            trip_date = date.fromisoformat(trip["date"])
+            day_distance = abs((trip_date - target_date).days)
+        time_distance = 0
+        if target_time is not None:
+            time_distance = abs(time_to_minutes(trip["time"]) - target_time)
+
+        candidates.append(trip)
+        keys.append((day_distance * 24 * 60 + time_distance, trip["date"], trip["time"]))
+
+    return sort_trips(candidates, keys)[:3]
 
 
 def upcoming_trips(trips, today, now_time):

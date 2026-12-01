@@ -579,6 +579,25 @@ def show_search_page(trips, name, today_text, now_time, date_options):
     st.metric("符合條件且有空位的共乘團", len(available))
     if len(available) == 0:
         st.info("目前沒有符合條件且有空位的團。可以調整篩選條件，或到「發起共乘」自己開一團。")
+        alternatives = trip_data.recommend_alternative_trips(
+            trips,
+            selected_destination,
+            selected_date,
+            want_time,
+            today_text,
+            now_time,
+            selected_start,
+        )
+        if alternatives:
+            st.subheader("🔎 其他可選行程")
+            st.caption(
+                "以下是相同目的地且有空位的行程，依日期與時間接近程度排序。"
+                "你可以查看行程資訊後直接加入。"
+            )
+            for trip in alternatives:
+                with st.container(border=True):
+                    show_trip(trip, False, "")
+                    join_area(trip, name, "recommend_")
     for trip in available:
         with st.container(border=True):
             show_trip(trip, False, want_time)

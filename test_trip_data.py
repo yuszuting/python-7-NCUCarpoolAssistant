@@ -96,6 +96,39 @@ assert [trip["organizer"] for trip in trip_data.search_trips(
 )] == ["A", "B", "D", "C"]
 print("✓ 搜尋正確")
 
+# 7-1. 沒有符合條件時，推薦最近的同目的地、同出發地且有空位行程
+alternative_list = []
+near_same_day = trip_data.create_trip(
+    alternative_list, "近時段", "2026-12-01", "09:30", "中大正門", "桃園高鐵站", 2
+)
+next_day = trip_data.create_trip(
+    alternative_list, "隔天", "2026-12-02", "08:40", "中大正門", "桃園高鐵站", 2
+)
+trip_data.create_trip(
+    alternative_list, "不同出發地", "2026-12-01", "08:35", "中大後門", "桃園高鐵站", 2
+)
+trip_data.create_trip(
+    alternative_list, "不同目的地", "2026-12-01", "08:35", "中大正門", "中壢火車站", 2
+)
+full_alternative = trip_data.create_trip(
+    alternative_list, "額滿", "2026-12-01", "08:31", "中大正門", "桃園高鐵站", 1
+)
+trip_data.join_trip(alternative_list, full_alternative["trip_id"], "已加入")
+cancelled_alternative = trip_data.create_trip(
+    alternative_list, "已取消", "2026-12-01", "08:32", "中大正門", "桃園高鐵站", 2
+)
+trip_data.cancel_trip(
+    alternative_list, cancelled_alternative["trip_id"], "已取消", "測試", "11-29 12:00"
+)
+alternatives = trip_data.recommend_alternative_trips(
+    alternative_list, "桃園高鐵站", "2026-12-01", "08:30", TODAY, NOW, "中大正門"
+)
+assert [trip["organizer"] for trip in alternatives] == ["近時段", "隔天"]
+assert trip_data.recommend_alternative_trips(
+    alternative_list, "", "2026-12-01", "08:30", TODAY, NOW
+) == []
+print("✓ 替代行程推薦會保留目的地與出發地，並排除額滿和取消行程")
+
 # 8. 已經出發的團不會出現
 assert trip_data.search_trips(search_list, "2026-12-01", "桃園高鐵站", "08:45", 30, "2026-12-02", NOW) == []
 assert trip_data.search_trips(search_list, "2026-12-01", "桃園高鐵站", "08:45", 30, "2026-12-01", "08:35") != []
