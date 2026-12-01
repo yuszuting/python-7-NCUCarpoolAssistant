@@ -67,7 +67,7 @@ def show_overview(overview):
 
     st.subheader("📋 共乘整體統計")
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
 
     col1.metric(
         "累計共乘團數",
@@ -79,17 +79,20 @@ def show_overview(overview):
         f"{overview['valid_trips']} 團"
     )
 
+    col3, col4 = st.columns(2)
+
     col3.metric(
         "已取消共乘團數",
         f"{overview['cancelled_trips']} 團"
     )
 
-    col4, col5, col6 = st.columns(3)
 
     col4.metric(
         "額滿團數",
         f"{overview['full_trips']} 團"
     )
+
+    col5, col6 = st.columns(2)
 
     col5.metric(
         "未額滿團數",
@@ -101,7 +104,7 @@ def show_overview(overview):
         f"{overview['total_people']} 人次"
     )
 
-    col7, col8, col9 = st.columns(3)
+    col7, col8 = st.columns(2)
 
     col7.metric(
         "共乘額滿率",
@@ -113,12 +116,14 @@ def show_overview(overview):
         format_percentage(overview["cancellation_rate"])
     )
 
+    col9, col10 = st.columns(2)
+
     col9.metric(
         "名額使用率",
         format_percentage(overview["occupancy_rate"])
     )
 
-    st.metric(
+    col10.metric(
         "平均每團人數",
         format_number(
             overview["average_people"],
@@ -421,7 +426,7 @@ def show_fare_statistics(fare):
         )
         return
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
 
     col1.metric(
         "已填車資團數",
@@ -433,12 +438,13 @@ def show_fare_statistics(fare):
         format_money(fare["total_fare"])
     )
 
+    col3, col4 = st.columns(2)
+
     col3.metric(
         "車資統計人次",
         f"{fare['total_people']} 人次"
     )
 
-    col4, col5, col6 = st.columns(3)
 
     col4.metric(
         "平均每人車資",
@@ -446,6 +452,8 @@ def show_fare_statistics(fare):
             fare["average_fare_per_person"]
         )
     )
+
+    col5, col6 = st.columns(2)
 
     col5.metric(
         "預估總節省金額",
@@ -516,12 +524,13 @@ def show_personal_statistics(trips, name):
 
     st.write(f"目前使用者：{name}")
 
-    col1, col2, col3 = st.columns(3)
 
-    col1.metric(
+    st.metric(
         "個人共乘團數",
         f"{personal['total_trips']} 團"
     )
+
+    col2, col3 = st.columns(2)
 
     col2.metric(
         "預估個人車資",

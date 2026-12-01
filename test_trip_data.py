@@ -3,6 +3,9 @@
 # 執行方式：python3 test_trip_data.py
 # assert 的意思是「這件事一定要成立」，不成立程式就會停下來，告訴你哪一行錯了。
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import trip_data
 
 TODAY = "2026-11-29"
@@ -86,7 +89,45 @@ for trip in found:
 assert ids == ["B", "A", "C"], ids          # 有名額的依時間差排，額滿的 C 排最後，D 太遠不出現
 assert trip_data.search_trips(search_list, "2026-12-01", "中壢火車站", "08:45", 30, TODAY, NOW) == []
 assert len(trip_data.upcoming_trips(search_list, TODAY, NOW)) == 3   # 額滿的 C 不列出
+all_found = trip_data.search_trips(search_list, "", "", "", 30, TODAY, NOW)
+assert [trip["organizer"] for trip in all_found] == ["A", "B", "D", "C"]
+assert [trip["organizer"] for trip in trip_data.search_trips(
+    search_list, "", "桃園高鐵站", "", 30, TODAY, NOW
+)] == ["A", "B", "D", "C"]
 print("✓ 搜尋正確")
+
+# 7-1. 沒有符合條件時，推薦最近的同目的地、同出發地且有空位行程
+alternative_list = []
+near_same_day = trip_data.create_trip(
+    alternative_list, "近時段", "2026-12-01", "09:30", "中大正門", "桃園高鐵站", 2
+)
+next_day = trip_data.create_trip(
+    alternative_list, "隔天", "2026-12-02", "08:40", "中大正門", "桃園高鐵站", 2
+)
+trip_data.create_trip(
+    alternative_list, "不同出發地", "2026-12-01", "08:35", "中大後門", "桃園高鐵站", 2
+)
+trip_data.create_trip(
+    alternative_list, "不同目的地", "2026-12-01", "08:35", "中大正門", "中壢火車站", 2
+)
+full_alternative = trip_data.create_trip(
+    alternative_list, "額滿", "2026-12-01", "08:31", "中大正門", "桃園高鐵站", 1
+)
+trip_data.join_trip(alternative_list, full_alternative["trip_id"], "已加入")
+cancelled_alternative = trip_data.create_trip(
+    alternative_list, "已取消", "2026-12-01", "08:32", "中大正門", "桃園高鐵站", 2
+)
+trip_data.cancel_trip(
+    alternative_list, cancelled_alternative["trip_id"], "已取消", "測試", "11-29 12:00"
+)
+alternatives = trip_data.recommend_alternative_trips(
+    alternative_list, "桃園高鐵站", "2026-12-01", "08:30", TODAY, NOW, "中大正門"
+)
+assert [trip["organizer"] for trip in alternatives] == ["近時段", "隔天"]
+assert trip_data.recommend_alternative_trips(
+    alternative_list, "", "2026-12-01", "08:30", TODAY, NOW
+) == []
+print("✓ 替代行程推薦會保留目的地與出發地，並排除額滿和取消行程")
 
 # 8. 已經出發的團不會出現
 assert trip_data.search_trips(search_list, "2026-12-01", "桃園高鐵站", "08:45", 30, "2026-12-02", NOW) == []
@@ -149,5 +190,56 @@ assert trip_data.login(users, "阿華", "12") != "登入成功"            # 不
 assert trip_data.login(users, "", "1234") != "登入成功"
 assert users == {"阿華": "1234"}                                     # 錯的代碼不會蓋掉原本的
 print("✓ 名字和代碼檢查正確（冒用別人名字會被擋）")
+
+# 14. Supabase 雲端儲存：讀寫共乘團和 Demo 使用者資料
+class FakeSupabaseQuery:
+    def __init__(self, values):
+        self.values = values
+        self.name = ""
+
+    def select(self, _columns):
+        assert _columns == "data"
+        return self
+
+    def eq(self, _column, value):
+        assert _column == "name"
+        self.name = value
+        return self
+
+    def upsert(self, row):
+        self.values[row["name"]] = row["data"]
+        return self
+
+    def execute(self):
+        if self.name in self.values:
+            return SimpleNamespace(data=[{"data": self.values[self.name]}])
+        return SimpleNamespace(data=[])
+
+
+class FakeSupabaseClient:
+    def __init__(self):
+        self.values = {}
+
+    def table(self, name):
+        assert name == "app_data"
+        return FakeSupabaseQuery(self.values)
+
+
+cloud_client = FakeSupabaseClient()
+with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_KEY": "test-key"}, clear=True):
+    with patch("trip_data._get_supabase_client", return_value=cloud_client):
+        assert trip_data.load_trips("unused.json") == []
+        trip_data.save_trips([{"trip_id": "trip-cloud"}], "unused.json")
+        trip_data.save_users({"Demo": "1234"}, "unused.json")
+        assert trip_data.load_trips("unused.json") == [{"trip_id": "trip-cloud"}]
+        assert trip_data.load_users("unused.json") == {"Demo": "1234"}
+with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co"}, clear=True):
+    try:
+        trip_data.load_trips("unused.json")
+    except RuntimeError as error:
+        assert "SUPABASE_URL 和 SUPABASE_KEY" in str(error)
+    else:
+        raise AssertionError("不完整的 Supabase 設定應該明確報錯")
+print("✓ Supabase 雲端資料讀寫正確")
 
 print("全部測試通過！")
