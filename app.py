@@ -264,20 +264,6 @@ def set_home_search_prompt(prompt):
     st.session_state["home_search_sentence"] = prompt
 
 
-def open_trip_search(trip):
-    """把首頁行程卡片的日期、地點和時間帶入找團頁。"""
-    st.session_state["current_page"] = "search"
-    st.session_state["search_date"] = trip["date"]
-    st.session_state["search_start"] = trip["start"]
-    st.session_state["search_dest"] = trip["destination"]
-    st.session_state["search_use_time"] = True
-    st.session_state["search_time_input"] = datetime.strptime(
-        trip["time"], "%H:%M"
-    ).time()
-    st.session_state["search_time_range"] = 0
-    st.session_state["search_note"] = "已帶入這個行程的日期、地點和時間。"
-
-
 def show_trip(trip, show_private, want_time):
     """
     把一筆共乘團畫成一張卡片。
@@ -559,7 +545,7 @@ def show_home_page(trips, today_text, now_time):
                     unsafe_allow_html=True)
     with title_columns[1]:
         if st.button("查看全部", key="home_view_all"):
-            st.session_state["current_page"] = "search"
+            st.session_state["current_page"] = "browse"
             st.rerun()
 
     upcoming = trip_data.upcoming_trips(trips, today_text, now_time)
@@ -591,12 +577,24 @@ def show_home_page(trips, today_text, now_time):
                     ":material/event_seat: 剩餘 "
                     + str(trip_data.remaining_seats(trip)) + " 位"
                 )
-                st.button(
-                    "查看行程",
-                    key="home_trip_" + trip["trip_id"],
-                    on_click=open_trip_search,
-                    args=(trip,),
-                )
+                join_area(trip, name, "home_")
+
+
+def show_browse_page(trips, name, today_text, now_time):
+    """依出發時間列出所有尚未出發且有空位的共乘團，供學生直接瀏覽和加入。"""
+    st.subheader(":material/directions_car: 所有共乘團")
+    st.caption("依出發日期和時間排序；往下滑動瀏覽，找到有空位的團即可加入。")
+
+    available = trip_data.upcoming_trips(trips, today_text, now_time)
+    st.metric("目前可加入的共乘團", len(available))
+    if len(available) == 0:
+        st.info("目前沒有尚未出發且有空位的共乘團。")
+        return
+
+    for trip in available:
+        with st.container(border=True):
+            show_trip(trip, False, "")
+            join_area(trip, name, "browse_")
 
 
 def show_search_page(trips, name, today_text, now_time, date_options):
@@ -885,7 +883,7 @@ def main():
                         st.info("登入後即可發起、加入共乘及使用團內留言。")
 
     current_page = st.session_state.get("current_page", "home")
-    if current_page not in ("home", "publish", "search", "my"):
+    if current_page not in ("home", "publish", "search", "my", "browse"):
         current_page = "home"
         st.session_state["current_page"] = current_page
 
@@ -897,6 +895,8 @@ def main():
             st.rerun()
         if current_page == "publish":
             show_publish_page(trips, name, today_text, now_time, date_options)
+        elif current_page == "browse":
+            show_browse_page(trips, name, today_text, now_time)
         elif current_page == "search":
             show_search_page(trips, name, today_text, now_time, date_options)
         elif current_page == "my":
