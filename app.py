@@ -479,7 +479,7 @@ def show_publish_page(trips, name, today_text, now_time, date_options):
                 st.rerun()
 
 
-def show_home_page(trips, today_text, now_time):
+def show_home_page(trips, name, today_text, now_time):
     """首頁：自然語句搜尋、常用入口和即將出發的共乘行程。"""
     st.markdown(
         "<div class='home-title'>今天想去哪裡？</div>"
@@ -888,7 +888,7 @@ def main():
         st.session_state["current_page"] = current_page
 
     if current_page == "home":
-        show_home_page(trips, today_text, now_time)
+        show_home_page(trips, name, today_text, now_time)
     else:
         if st.button("← 回首頁", key="back_home"):
             st.session_state["current_page"] = "home"
