@@ -281,7 +281,7 @@ def make_trip_id(trips):
 def check_trip(organizer, date, time, start, destination, need, today, now_time):
     """檢查發團資料。沒問題回傳空字串 ""，有問題回傳中文錯誤訊息。"""
     if organizer.strip() == "":
-        return "請先在左邊輸入名字和四位數代碼。"
+        return "請先登入，再發布共乘行程。"
     start = start.strip()
     destination = destination.strip()
     if start == "" or destination == "":
@@ -332,7 +332,7 @@ def join_trip(trips, trip_id, name):
     """加入共乘團。成功回傳 "加入成功"，失敗回傳原因。"""
     name = name.strip()
     if name == "":
-        return "請先在左邊輸入名字和四位數代碼。"
+        return "請先登入，再加入共乘團。"
     trip = find_trip(trips, trip_id)
     if trip is None:
         return "找不到這個共乘團。"

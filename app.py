@@ -4,6 +4,7 @@
 # 執行方式：python3 -m streamlit run app.py
 
 from datetime import date, datetime, timedelta
+from html import escape
 
 import streamlit as st
 
@@ -11,165 +12,201 @@ import ai_helper
 import trip_data
 from config import DATA_FILE, USER_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
-st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗", layout="wide")
+st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗", layout="centered")
 
 st.markdown(
     """
     <style>
     [data-testid="stAppViewContainer"] {
-        background: linear-gradient(145deg, #f8f9fc 0%, #fbfafc 58%, #fdf6f7 100%);
+        background: #f5f7fb;
     }
     [data-testid="stHeader"] {
-        background: transparent;
+        display: none;
+    }
+    [data-testid="stToolbar"],
+    [data-testid="stAppDeployButton"] {
+        display: none;
     }
     [data-testid="stMainBlockContainer"] {
-        max-width: 1120px;
-        padding-top: 1.25rem;
-        padding-bottom: 3rem;
+        max-width: 780px;
+        padding-top: 0.75rem;
+        padding-bottom: 2rem;
     }
-    [data-testid="stSidebar"] {
-        background: #f3f5fa;
-        border-right: 1px solid #e0e5ef;
+    .st-key-topbar {
+        background: #192941;
+        border-radius: 22px 22px 0 0;
+        padding: 0.6rem 0.4rem;
+        margin-bottom: 0.75rem;
     }
-    .carpool-hero {
+    .st-key-topbar [data-testid="stHorizontalBlock"] {
+        align-items: center;
+    }
+    .st-key-topbar > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child {
+        padding-left: 0.8rem;
+    }
+    .st-key-topbar [data-testid="stPopover"] {
+        display: flex;
+        justify-content: flex-end;
+    }
+    .st-key-topbar [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"] > [data-testid="stPopover"]) {
+        align-items: flex-end;
+    }
+    .site-brand {
         display: flex;
         align-items: center;
-        gap: 1rem;
-        background: linear-gradient(110deg, #dde5f2 0%, #e9e0eb 54%, #f8dde1 100%);
-        border: 1px solid #e8d8e0;
-        border-radius: 18px;
-        padding: 0.9rem 1.2rem;
-        margin-bottom: 1rem;
-        color: #002c7c;
+        min-height: 2.8rem;
+        color: #ffffff;
     }
-    .carpool-hero .hero-icon {
+    .st-key-topbar-car-icon {
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        flex: 0 0 3.5rem;
-        height: 3.5rem;
-        border-radius: 15px;
-        background: rgba(255, 255, 255, 0.58);
-        color: #002c7c;
-        font-size: 1.8rem;
+        min-height: 2.8rem;
     }
-    .carpool-hero .eyebrow {
-        color: #3c508c;
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        margin-bottom: 0.2rem;
-    }
-    .carpool-hero h1 {
-        color: #002c7c !important;
-        font-size: 1.7rem;
-        line-height: 1.25;
+    .st-key-topbar [data-testid="stMarkdownContainer"] p {
         margin: 0;
-        padding: 0;
+        color: #ffffff;
+        font-size: 1.35rem;
     }
-    .carpool-hero p {
-        color: #4d5572;
+    .site-brand-copy {
+        padding-left: 0.3rem;
+    }
+    .site-brand-name {
+        font-size: 1rem;
+        font-weight: 700;
+        line-height: 1.3;
+    }
+    .site-brand-subtitle {
+        color: #c0cad8;
+        font-size: 0.68rem;
+    }
+    .st-key-topbar [data-testid="stPopoverButton"] {
+        color: #ffffff;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        min-height: 2.5rem;
+        min-width: 2.5rem;
+        padding: 0.25rem !important;
+    }
+    .st-key-topbar [data-testid="stPopoverButton"] > div > div[aria-hidden="true"] {
+        display: none;
+    }
+    .st-key-topbar [data-testid="stPopoverButton"]:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        border-radius: 50%;
+    }
+    .home-title {
+        color: #192941;
+        font-size: 1.5rem;
+        font-weight: 750;
+        margin: 0.4rem 0 0.25rem;
+    }
+    .home-subtitle {
+        color: #68778d;
+        margin: 0 0 1rem;
         font-size: 0.9rem;
-        margin: 0.2rem 0 0;
-    }
-    [data-testid="stTabs"] [role="tablist"] {
-        gap: 0.8rem;
-        border-bottom: 0;
-        background: #ffffff;
-        padding: 0.3rem;
-        border: 1px solid #e3e6ef;
-        border-radius: 999px;
-    }
-    [data-testid="stTabs"] [role="tab"] {
-        margin-right: 1.25rem;
-        border-radius: 999px;
-        color: #38415b;
-        font-weight: 650;
-        padding: 0.6rem 1.15rem;
-    }
-    [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
-        background: linear-gradient(110deg, #002c7c, #3c508c) !important;
-        color: #ffffff !important;
-        box-shadow: 0 2px 8px rgba(0, 44, 124, 0.16);
     }
     [data-testid="stTextInput"] [data-baseweb="input"],
     [data-testid="stNumberInput"] [data-baseweb="input"],
     [data-testid="stTimeInput"] [data-baseweb="input"] {
-        border-color: #d9e0ec;
-        border-radius: 12px;
+        border-color: #d9dfe9;
+        border-radius: 999px;
     }
     [data-testid="stTextInput"] [data-baseweb="input"]:focus-within,
     [data-testid="stNumberInput"] [data-baseweb="input"]:focus-within,
     [data-testid="stTimeInput"] [data-baseweb="input"]:focus-within {
-        border-color: #6a78a6;
-        box-shadow: 0 0 0 1px #6a78a6;
+        border-color: #31568f;
+        box-shadow: 0 0 0 1px #31568f;
     }
     [data-testid="stButton"] button,
     [data-testid="stFormSubmitButton"] button {
-        border-radius: 999px;
+        border-radius: 10px;
         font-weight: 650;
         transition: transform 120ms ease, box-shadow 120ms ease;
     }
     [data-testid="stBaseButton-primary"] {
-        background: linear-gradient(105deg, #002c7c, #3c508c);
+        background: #284a80;
         border: 0;
         color: #ffffff;
     }
     [data-testid="stBaseButton-secondary"] {
         background: #ffffff;
-        border: 1.5px solid #d2aab4;
-        color: #002c7c;
-    }
-    [data-testid="stFormSubmitButton"] [data-testid="stBaseButton-secondary"] {
-        background: linear-gradient(105deg, #3c508c, #696b98);
-        border: 0;
-        color: #ffffff;
+        border: 1px solid #dfe4ec;
+        color: #284a80;
     }
     [data-testid="stButton"] button:hover,
     [data-testid="stFormSubmitButton"] button:hover {
         transform: translateY(-1px);
-        box-shadow: 0 5px 14px rgba(0, 44, 124, 0.16);
+        box-shadow: 0 5px 14px rgba(25, 41, 65, 0.12);
     }
     [data-testid="stVerticalBlockBorderWrapper"] {
-        border-radius: 16px;
-        border-color: #e2e6ef;
-        background: rgba(255, 255, 255, 0.97);
-        box-shadow: 0 4px 14px rgba(0, 44, 124, 0.05);
+        border-radius: 13px;
+        border-color: #e1e5ec;
+        background: #ffffff;
+        box-shadow: 0 3px 10px rgba(25, 41, 65, 0.035);
     }
     [data-testid="stExpander"] {
-        border-radius: 12px;
-        border-color: #e1e4ee;
-        background: rgba(255, 255, 255, 0.92);
+        border-radius: 11px;
+        border-color: #e1e5ec;
+        background: #ffffff;
     }
     [data-testid="stMetric"] {
-        border: 1px solid #e7d5dc;
-        border-radius: 14px;
-        background: linear-gradient(145deg, #edf1f8, #fbe9eb);
-        padding: 0.8rem 1rem;
+        border: 1px solid #e1e5ec;
+        border-radius: 12px;
+        background: #ffffff;
+        padding: 0.7rem 0.9rem;
     }
     [data-testid="stMetricValue"] {
-        color: #002c7c;
+        color: #192941;
     }
     [data-testid="stAlert"] {
-        border-radius: 12px;
+        border-radius: 11px;
     }
     [data-testid="stAlertContainer"] {
-        background: #f8e9ed !important;
-        border-radius: 12px;
-        color: #283452;
+        background: #edf2f8 !important;
+        border-radius: 11px;
+        color: #263a59;
+    }
+    .st-key-home-search-card {
+        border: 1px solid #e1e5ec;
+        border-radius: 13px;
+        background: #ffffff;
+        padding: 0.7rem 0.8rem 0.4rem;
+        margin: 0.8rem 0;
+    }
+    .st-key-home-search-card [data-testid="stTextInput"] label {
+        display: none;
+    }
+    .st-key-home-search-card [data-testid="stButton"] button {
+        border-radius: 999px;
+        padding: 0.35rem 0.65rem;
+        font-size: 0.8rem;
+    }
+    .home-section-title {
+        color: #192941;
+        font-weight: 700;
+        font-size: 1rem;
+        margin: 0.8rem 0 0.45rem;
+    }
+    .st-key-home-create-icon [data-testid="stMarkdownContainer"],
+    .st-key-home-trips-icon [data-testid="stMarkdownContainer"] {
+        font-size: 1.3rem;
+        line-height: 1;
+    }
+    .st-key-home-create-icon [data-testid="stMarkdownContainer"] {
+        color: #284a80;
+    }
+    .st-key-home-trips-icon [data-testid="stMarkdownContainer"] {
+        color: #218e87;
     }
     @media (max-width: 640px) {
-        .carpool-hero {
-            gap: 0.75rem;
-            padding: 0.9rem;
-            border-radius: 15px;
+        [data-testid="stMainBlockContainer"] {
+            padding-left: 0.8rem;
+            padding-right: 0.8rem;
         }
-        .carpool-hero .hero-icon {
-            flex-basis: 2.8rem;
-            height: 2.8rem;
-            font-size: 1.5rem;
-        }
-        .carpool-hero h1 {
+        .home-title {
             font-size: 1.35rem;
         }
     }
@@ -220,6 +257,25 @@ def show_message():
     if message != "":
         st.success(message)
         st.session_state["message"] = ""
+
+
+def set_home_search_prompt(prompt):
+    """把首頁的快速範例放進搜尋輸入框。"""
+    st.session_state["home_search_sentence"] = prompt
+
+
+def open_trip_search(trip):
+    """把首頁行程卡片的日期、地點和時間帶入找團頁。"""
+    st.session_state["current_page"] = "search"
+    st.session_state["search_date"] = trip["date"]
+    st.session_state["search_start"] = trip["start"]
+    st.session_state["search_dest"] = trip["destination"]
+    st.session_state["search_use_time"] = True
+    st.session_state["search_time_input"] = datetime.strptime(
+        trip["time"], "%H:%M"
+    ).time()
+    st.session_state["search_time_range"] = 0
+    st.session_state["search_note"] = "已帶入這個行程的日期、地點和時間。"
 
 
 def show_trip(trip, show_private, want_time):
@@ -359,7 +415,7 @@ def check_login(name, code):
     return ""
 
 
-# ---------- 三個分頁 ----------
+# ---------- 頁面功能 ----------
 
 def show_publish_page(trips, name, today_text, now_time, date_options):
     """分頁 1：用表單發起共乘團。"""
@@ -437,6 +493,112 @@ def show_publish_page(trips, name, today_text, now_time, date_options):
                 st.rerun()
 
 
+def show_home_page(trips, today_text, now_time):
+    """首頁：自然語句搜尋、常用入口和即將出發的共乘行程。"""
+    st.markdown(
+        "<div class='home-title'>今天想去哪裡？</div>"
+        "<div class='home-subtitle'>找到同路的中大夥伴，一起出發、一起省錢。</div>",
+        unsafe_allow_html=True,
+    )
+
+    with st.container(key="home-search-card"):
+        st.markdown("**:material/auto_awesome: AI 智慧找團**")
+        st.text_input(
+            "搜尋行程",
+            placeholder="例如：明天早上八點半從正門去高鐵",
+            key="home_search_sentence",
+        )
+        prompt_columns = st.columns(3)
+        prompts = [
+            "明天早上八點去高鐵",
+            "今晚六點去中壢",
+            "週五下午去中壢",
+        ]
+        for index, prompt in enumerate(prompts):
+            with prompt_columns[index]:
+                st.button(
+                    prompt,
+                    key="home_prompt_" + str(index),
+                    on_click=set_home_search_prompt,
+                    args=(prompt,),
+                )
+        if st.button("搜尋共乘行程", key="home_search_button", type="primary",
+                     use_container_width=True):
+            sentence = st.session_state["home_search_sentence"].strip()
+            if sentence == "":
+                st.warning("請先輸入或選擇一句搜尋內容。")
+            else:
+                st.session_state["ai_search_sentence"] = sentence
+                st.session_state["home_search_submit"] = True
+                st.session_state["current_page"] = "search"
+                st.rerun()
+
+    shortcut_columns = st.columns(2)
+    with shortcut_columns[0]:
+        with st.container(border=True):
+            with st.container(key="home-create-icon"):
+                st.markdown(":material/add_circle:")
+            st.markdown("**我要揪團**")
+            st.caption("建立新的共乘行程")
+            if st.button("發起共乘", key="home_publish", use_container_width=True):
+                st.session_state["current_page"] = "publish"
+                st.rerun()
+    with shortcut_columns[1]:
+        with st.container(border=True):
+            with st.container(key="home-trips-icon"):
+                st.markdown(":material/calendar_month:")
+            st.markdown("**我的共乘**")
+            st.caption("查看已加入的行程")
+            if st.button("查看我的共乘", key="home_my_trips", use_container_width=True):
+                st.session_state["current_page"] = "my"
+                st.rerun()
+
+    title_columns = st.columns([4, 1])
+    with title_columns[0]:
+        st.markdown("<div class='home-section-title'>即將出發的共乘</div>",
+                    unsafe_allow_html=True)
+    with title_columns[1]:
+        if st.button("查看全部", key="home_view_all"):
+            st.session_state["current_page"] = "search"
+            st.rerun()
+
+    upcoming = trip_data.upcoming_trips(trips, today_text, now_time)
+    if not upcoming:
+        st.caption("目前沒有即將出發的行程，歡迎發起共乘。")
+    for trip in upcoming[:3]:
+        with st.container(border=True):
+            info_column, action_column = st.columns([5, 1])
+            with info_column:
+                st.markdown(
+                    ":material/calendar_month: "
+                    + escape(date_label(trip["date"]))
+                    + "　:material/schedule: "
+                    + escape(trip["time"])
+                )
+                st.markdown(
+                    "**" + escape(trip["start"]) + " → "
+                    + escape(trip["destination"]) + "**"
+                )
+                st.caption(
+                    ":material/groups: "
+                    + str(trip_data.people_count(trip))
+                    + " / "
+                    + str(1 + trip["need"])
+                    + " 人"
+                )
+            with action_column:
+                st.markdown(
+                    ":material/event_seat: 剩餘 "
+                    + str(trip_data.remaining_seats(trip)) + " 位"
+                )
+                st.button(
+                    "查看行程",
+                    key="home_trip_" + trip["trip_id"],
+                    on_click=open_trip_search,
+                    args=(trip,),
+                )
+
+
 def show_search_page(trips, name, today_text, now_time, date_options):
     """分頁 2：瀏覽所有可加入的團，也可以用條件或 AI 縮小範圍。"""
     search_date_options = ["不限日期"] + date_options
@@ -464,6 +626,7 @@ def show_search_page(trips, name, today_text, now_time, date_options):
     st.subheader("🔍 找共乘")
     st.caption("先瀏覽目前有空位的行程；也可以用條件篩選，或輸入一句話讓 AI 協助填入搜尋條件。")
 
+    home_search_submit = st.session_state.get("home_search_submit", False)
     with st.form("ai_search_form"):
         search_sentence = st.text_input(
             "用一句話搜尋（例如：明天早上 8 點半從正門到高鐵）",
@@ -471,11 +634,14 @@ def show_search_page(trips, name, today_text, now_time, date_options):
         )
         ai_search = st.form_submit_button("✨ AI 整理搜尋條件")
 
-    if ai_search and search_sentence.strip() == "":
+    if home_search_submit:
+        st.session_state["home_search_submit"] = False
+
+    if (ai_search or home_search_submit) and search_sentence.strip() == "":
         # 句子刪掉後再按：當作清除條件，顯示全部
         st.session_state["clear_search"] = True
         st.rerun()
-    if ai_search:
+    if ai_search or home_search_submit:
         result = ai_helper.parse_search_sentence(
             search_sentence, date_label(today_text), date_options, places
         )
@@ -607,7 +773,7 @@ def show_search_page(trips, name, today_text, now_time, date_options):
 def show_my_page(trips, name, now_text):
     """分頁 3：我發起的團（可以填車資）、我加入的團（可以退出），每團都有留言板。"""
     if name == "":
-        st.info("請先在左邊輸入名字和四位數代碼。")
+        st.info("請先點擊右上角帳號圖示登入。")
         return
     if st.button("🔄 重新整理，看最新留言", key="refresh_my"):
         st.rerun()
@@ -661,56 +827,80 @@ def show_my_page(trips, name, now_text):
 # ---------- 主程式 ----------
 
 def main():
-    st.markdown(
-        """
-        <div class="carpool-hero">
-            <div class="hero-icon">🚗</div>
-            <div class="hero-copy">
-                <div class="eyebrow">NCU · CAMPUS CARPOOL</div>
-                <h1>中大共乘小幫手</h1>
-                <p>一起下山，找到順路的同行夥伴。</p>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    # 現在的日期和時間（用電腦的時間）
     now = datetime.now()
-    today_text = str(now)[:10]        # "2026-11-29 12:30:45.123" 取前 10 個字 → "2026-11-29"
-    now_time = str(now)[11:16]        # 取第 12～16 個字 → "12:30"
-    now_text = str(now)[5:16]         # 留言用的時間 → "11-29 12:30"
+    today_text = str(now)[:10]
+    now_time = str(now)[11:16]
+    now_text = str(now)[5:16]
     date_options = make_date_options()
     if "logged_in_name" not in st.session_state:
         st.session_state["logged_in_name"] = ""
-
-    with st.sidebar:
-        st.markdown("### 👋 登入共乘小幫手")
-        with st.form("login_form"):
-            name_input = st.text_input("姓名", key="user_name").strip()
-            code = st.text_input("四位數登入代碼", key="user_code",
-                                 type="password", max_chars=4)
-            st.caption("首次登入會建立姓名與代碼的配對；之後請使用相同資料登入。"
-                       "此代碼不等同校務帳號驗證，請勿與其他服務共用。")
-            submitted = st.form_submit_button("登入")
-        if submitted:
-            st.session_state["logged_in_name"] = check_login(name_input, code)
-        name = st.session_state["logged_in_name"]
-        if not submitted:
-            if name:
-                st.caption("目前登入：" + name)
-            else:
-                st.info("輸入名字和代碼，再按「登入」，才能發團、加入和留言。")
+    name = st.session_state["logged_in_name"]
 
     show_message()
     trips = trip_data.load_trips(DATA_FILE)
 
-    tab1, tab2, tab3 = st.tabs(["發起共乘", "找共乘", "我的共乘"])
-    with tab1:
-        show_publish_page(trips, name, today_text, now_time, date_options)
-    with tab2:
-        show_search_page(trips, name, today_text, now_time, date_options)
-    with tab3:
-        show_my_page(trips, name, now_text)
+    with st.container(key="topbar"):
+        brand_column, account_column = st.columns([8, 1])
+        with brand_column:
+            icon_column, brand_text_column = st.columns(
+                [0.22, 8], gap="small", vertical_alignment="center"
+            )
+            with icon_column:
+                with st.container(key="topbar-car-icon"):
+                    st.markdown(":material/directions_car:")
+            with brand_text_column:
+                st.markdown(
+                    "<div class='site-brand'><div class='site-brand-copy'>"
+                    "<div class='site-brand-name'>中大共乘小幫手</div>"
+                    "<div class='site-brand-subtitle'>NCU Carpool Assistant</div>"
+                    "</div></div>",
+                    unsafe_allow_html=True,
+                )
+        with account_column:
+            with st.popover(" ", icon=":material/account_circle:", help="帳號"):
+                if name:
+                    st.caption("目前登入：" + name)
+                    if st.button("登出", key="logout"):
+                        st.session_state["logged_in_name"] = ""
+                        st.rerun()
+                else:
+                    st.markdown("**登入共乘小幫手**")
+                    with st.form("login_form"):
+                        name_input = st.text_input("姓名", key="user_name").strip()
+                        code = st.text_input(
+                            "四位數登入代碼",
+                            key="user_code",
+                            type="password",
+                            max_chars=4,
+                        )
+                        st.caption(
+                            "首次登入會建立姓名與代碼的配對；之後請使用相同資料登入。"
+                            "此代碼不等同校務帳號驗證，請勿與其他服務共用。"
+                        )
+                        submitted = st.form_submit_button("登入")
+                    if submitted:
+                        name = check_login(name_input, code)
+                        st.session_state["logged_in_name"] = name
+                    else:
+                        st.info("登入後即可發起、加入共乘及使用團內留言。")
+
+    current_page = st.session_state.get("current_page", "home")
+    if current_page not in ("home", "publish", "search", "my"):
+        current_page = "home"
+        st.session_state["current_page"] = current_page
+
+    if current_page == "home":
+        show_home_page(trips, today_text, now_time)
+    else:
+        if st.button("← 回首頁", key="back_home"):
+            st.session_state["current_page"] = "home"
+            st.rerun()
+        if current_page == "publish":
+            show_publish_page(trips, name, today_text, now_time, date_options)
+        elif current_page == "search":
+            show_search_page(trips, name, today_text, now_time, date_options)
+        elif current_page == "my":
+            show_my_page(trips, name, now_text)
 
 
 main()
