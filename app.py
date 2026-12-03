@@ -10,6 +10,9 @@ import streamlit as st
 
 import ai_helper
 import trip_data
+
+from statistics_dashboard import show_statistics_page
+
 from config import DATA_FILE, USER_FILE, DAYS_AHEAD, DEFAULT_TIME_RANGE, LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
 st.set_page_config(page_title="中大共乘小幫手", page_icon="🚗", layout="centered")
@@ -160,6 +163,19 @@ st.markdown(
     }
     [data-testid="stMetricValue"] {
         color: #192941;
+    }
+
+    /* 數據分析頁面：避免統計數值被截斷 */
+    .st-key-statistics-page
+    [data-testid="stMetricValue"],
+    .st-key-statistics-page
+    [data-testid="stMetricValue"] > div {
+        font-size: clamp(1.2rem, 2vw, 1.7rem) !important;
+        line-height: 1.3 !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
     }
     [data-testid="stAlert"] {
         border-radius: 11px;
@@ -883,12 +899,26 @@ def main():
                         st.info("登入後即可發起、加入共乘及使用團內留言。")
 
     current_page = st.session_state.get("current_page", "home")
-    if current_page not in ("home", "publish", "search", "my", "browse"):
+    if current_page not in ("home", "publish", "search", "my", "browse", "statistics"):
         current_page = "home"
         st.session_state["current_page"] = current_page
 
     if current_page == "home":
         show_home_page(trips, name, today_text, now_time)
+
+        with st.container(border=True, key="home-statistics-card"):
+            st.markdown("**📊 共乘數據分析**")
+            st.caption(
+                "查看共乘媒合狀況、熱門地點、出發時段及預估經濟效益。"
+            )
+
+            if st.button(
+                "查看共乘數據分析",
+                key="open_statistics",
+                use_container_width=True,
+            ):
+                st.session_state["current_page"] = "statistics"
+                st.rerun()
     else:
         if st.button("← 回首頁", key="back_home"):
             st.session_state["current_page"] = "home"
@@ -901,6 +931,9 @@ def main():
             show_search_page(trips, name, today_text, now_time, date_options)
         elif current_page == "my":
             show_my_page(trips, name, now_text)
+        elif current_page == "statistics":
+            with st.container(key="statistics-page"):
+                show_statistics_page(trips, name)
 
 
 main()
