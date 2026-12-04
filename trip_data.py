@@ -21,7 +21,8 @@
 
 import json
 import os
-from datetime import date
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from config import LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 
@@ -31,6 +32,7 @@ from config import LOCATIONS, MAX_MESSAGE_LENGTH, MAX_PEOPLE, MAX_PLACE_LENGTH
 SUPABASE_TABLE = "app_data"
 _supabase_client = None
 _supabase_credentials = None
+TAIPEI_TIMEZONE = ZoneInfo("Asia/Taipei")
 
 
 def _supabase_settings():
@@ -78,14 +80,20 @@ def _save_cloud_data(data_name, value):
 
 
 def load_trips(path):
-    """雲端設定完成時從 Supabase 讀取，否則讀本機 JSON。"""
+    """讀取行程並刪除出發時間已超過一小時的行程。"""
     if _supabase_settings() is not None:
-        return _load_cloud_data("trips", [])
-    if not os.path.exists(path):
-        return []
-    with open(path, "r", encoding="utf-8") as f:
-        trips = json.load(f)
-    return trips
+        trips = _load_cloud_data("trips", [])
+    else:
+        if not os.path.exists(path):
+            return []
+        with open(path, "r", encoding="utf-8") as f:
+            trips = json.load(f)
+
+    current_time = datetime.now(TAIPEI_TIMEZONE).replace(tzinfo=None)
+    remaining_trips = remove_expired_trips(trips, current_time)
+    if len(remaining_trips) != len(trips):
+        save_trips(remaining_trips, path)
+    return remaining_trips
 
 
 def save_trips(trips, path):
@@ -192,6 +200,17 @@ def is_past(trip, today, now_time):
     if trip["date"] == today and trip["time"] <= now_time:
         return True
     return False
+
+
+def remove_expired_trips(trips, now):
+    """移除出發時間已達一小時前的行程，now 使用台灣當地時間。"""
+    cutoff = now - timedelta(hours=1)
+    remaining_trips = []
+    for trip in trips:
+        departure = datetime.fromisoformat(trip["date"] + "T" + trip["time"])
+        if departure > cutoff:
+            remaining_trips.append(trip)
+    return remaining_trips
 
 
 # ---------- 排序 ----------

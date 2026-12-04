@@ -5,6 +5,7 @@
 
 from datetime import date, datetime, timedelta
 from html import escape
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
@@ -251,7 +252,7 @@ def date_label(date_text):
 def make_date_options():
     """產生日期選單：從今天開始往後 DAYS_AHEAD 天。"""
     options = []
-    today = date.today()
+    today = datetime.now(ZoneInfo("Asia/Taipei")).date()
     for i in range(DAYS_AHEAD):
         day = today + timedelta(days=i)
         options.append(str(day))          # str() 會變成 "2026-12-01" 這種格式
@@ -841,10 +842,10 @@ def show_my_page(trips, name, now_text):
 # ---------- 主程式 ----------
 
 def main():
-    now = datetime.now()
-    today_text = str(now)[:10]
-    now_time = str(now)[11:16]
-    now_text = str(now)[5:16]
+    now = datetime.now(ZoneInfo("Asia/Taipei"))
+    today_text = now.date().isoformat()
+    now_time = now.strftime("%H:%M")
+    now_text = now.strftime("%m-%d %H:%M")
     date_options = make_date_options()
     if "logged_in_name" not in st.session_state:
         st.session_state["logged_in_name"] = ""

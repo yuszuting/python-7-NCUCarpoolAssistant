@@ -4,6 +4,9 @@
 # assert 的意思是「這件事一定要成立」，不成立程式就會停下來，告訴你哪一行錯了。
 
 from types import SimpleNamespace
+from datetime import datetime, timedelta
+import json
+import tempfile
 from unittest.mock import patch
 
 import trip_data
@@ -17,6 +20,40 @@ assert trip_data.minutes_to_time(510) == "08:30"
 assert trip_data.minutes_to_time(5) == "00:05"
 assert len(trip_data.make_time_options()) == 144        # 一天 24 小時 × 每小時 6 個
 print("✓ 時間轉換正確")
+
+# 1-1. 自動移除出發時間已滿一小時的行程
+cleanup_now = datetime(2026, 12, 4, 11, 45)
+expired_trip = {"trip_id": "expired", "date": "2026-12-04", "time": "10:44"}
+one_hour_trip = {"trip_id": "one-hour", "date": "2026-12-04", "time": "10:45"}
+recent_trip = {"trip_id": "recent", "date": "2026-12-04", "time": "10:46"}
+assert trip_data.remove_expired_trips(
+    [expired_trip, one_hour_trip, recent_trip], cleanup_now
+) == [recent_trip]
+
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json") as file:
+    trips_to_clean = [
+        {
+            "trip_id": "old-local",
+            "date": (cleanup_now - timedelta(hours=2)).strftime("%Y-%m-%d"),
+            "time": (cleanup_now - timedelta(hours=2)).strftime("%H:%M"),
+        },
+        {
+            "trip_id": "recent-local",
+            "date": (cleanup_now - timedelta(minutes=30)).strftime("%Y-%m-%d"),
+            "time": (cleanup_now - timedelta(minutes=30)).strftime("%H:%M"),
+        },
+    ]
+    json.dump(trips_to_clean, file)
+    file.flush()
+    with patch("trip_data.datetime") as mocked_datetime:
+        mocked_datetime.now.return_value = cleanup_now.replace(
+            tzinfo=trip_data.TAIPEI_TIMEZONE
+        )
+        mocked_datetime.fromisoformat = datetime.fromisoformat
+        assert trip_data.load_trips(file.name) == [trips_to_clean[1]]
+    with open(file.name, "r", encoding="utf-8") as saved_file:
+        assert json.load(saved_file) == [trips_to_clean[1]]
+print("✓ 出發滿一小時的行程會自動刪除並儲存")
 
 # 2. 發團檢查
 ok = trip_data.check_trip("小明", "2026-12-01", "08:30", "中大正門", "桃園高鐵站", 3, TODAY, NOW)
@@ -226,12 +263,26 @@ class FakeSupabaseClient:
 
 
 cloud_client = FakeSupabaseClient()
+cloud_now = datetime.now(trip_data.TAIPEI_TIMEZONE)
+expired_cloud_trip = {
+    "trip_id": "expired-cloud",
+    "date": (cloud_now - timedelta(hours=2)).strftime("%Y-%m-%d"),
+    "time": (cloud_now - timedelta(hours=2)).strftime("%H:%M"),
+}
+active_cloud_trip = {
+    "trip_id": "active-cloud",
+    "date": (cloud_now + timedelta(days=1)).strftime("%Y-%m-%d"),
+    "time": (cloud_now + timedelta(days=1)).strftime("%H:%M"),
+}
 with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_KEY": "test-key"}, clear=True):
     with patch("trip_data._get_supabase_client", return_value=cloud_client):
         assert trip_data.load_trips("unused.json") == []
-        trip_data.save_trips([{"trip_id": "trip-cloud"}], "unused.json")
+        cloud_client.values["trips"] = [expired_cloud_trip, active_cloud_trip]
+        assert trip_data.load_trips("unused.json") == [active_cloud_trip]
+        assert cloud_client.values["trips"] == [active_cloud_trip]
+        trip_data.save_trips([active_cloud_trip], "unused.json")
         trip_data.save_users({"Demo": "1234"}, "unused.json")
-        assert trip_data.load_trips("unused.json") == [{"trip_id": "trip-cloud"}]
+        assert trip_data.load_trips("unused.json") == [active_cloud_trip]
         assert trip_data.load_users("unused.json") == {"Demo": "1234"}
 with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co"}, clear=True):
     try:
