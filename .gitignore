@@ -5,4 +5,5 @@ __pycache__/
 .streamlit/secrets.toml
 trips.json
 trips_*.json
+!trips_demo.json
 users.json

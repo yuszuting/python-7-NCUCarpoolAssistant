@@ -1,0 +1,777 @@
+[
+    {
+        "trip_id": "demo001",
+        "organizer": "模擬同學05",
+        "date": "2026-12-13",
+        "time": "16:30",
+        "start": "桃園高鐵站",
+        "destination": "中壢火車站",
+        "need": 3,
+        "fare": 180,
+        "members": [
+            "模擬同學22",
+            "模擬同學11"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo002",
+        "organizer": "測試同學C",
+        "date": "2026-12-06",
+        "time": "13:30",
+        "start": "中大後門",
+        "destination": "中大正門",
+        "need": 1,
+        "fare": 360,
+        "members": [
+            "模擬同學23"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo003",
+        "organizer": "模擬同學27",
+        "date": "2026-12-10",
+        "time": "17:30",
+        "start": "中壢火車站",
+        "destination": "中大正門",
+        "need": 1,
+        "fare": 180,
+        "members": [
+            "模擬同學15"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo004",
+        "organizer": "模擬同學08",
+        "date": "2026-12-12",
+        "time": "18:00",
+        "start": "中大後門",
+        "destination": "中壢火車站",
+        "need": 2,
+        "fare": 0,
+        "members": [
+            "模擬同學13",
+            "模擬同學19"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo005",
+        "organizer": "模擬同學12",
+        "date": "2026-12-11",
+        "time": "15:00",
+        "start": "中大正門",
+        "destination": "中大後門",
+        "need": 1,
+        "fare": 450,
+        "members": [
+            "模擬同學11"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo006",
+        "organizer": "模擬同學11",
+        "date": "2026-12-15",
+        "time": "20:00",
+        "start": "桃園高鐵站",
+        "destination": "中壢夜市",
+        "need": 1,
+        "fare": 300,
+        "members": [
+            "模擬同學06"
+        ],
+        "cancelled": true,
+        "messages": [
+            {
+                "name": "模擬同學11",
+                "time": "11-30 12:00",
+                "text": "🚫 發起人取消了這團：模擬測試"
+            }
+        ]
+    },
+    {
+        "trip_id": "demo007",
+        "organizer": "模擬同學14",
+        "date": "2026-12-11",
+        "time": "17:30",
+        "start": "桃園高鐵站",
+        "destination": "桃園機場",
+        "need": 1,
+        "fare": 720,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo008",
+        "organizer": "模擬同學03",
+        "date": "2026-12-07",
+        "time": "10:00",
+        "start": "中大正門",
+        "destination": "桃園高鐵站",
+        "need": 3,
+        "fare": 600,
+        "members": [
+            "模擬同學26",
+            "模擬同學02",
+            "模擬同學23"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo009",
+        "organizer": "模擬同學27",
+        "date": "2026-12-18",
+        "time": "07:00",
+        "start": "中壢火車站",
+        "destination": "桃園機場",
+        "need": 3,
+        "fare": 450,
+        "members": [
+            "模擬同學05",
+            "模擬同學15"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo010",
+        "organizer": "模擬同學05",
+        "date": "2026-12-07",
+        "time": "20:00",
+        "start": "中壢火車站",
+        "destination": "中壢夜市",
+        "need": 1,
+        "fare": 240,
+        "members": [
+            "模擬同學15"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo011",
+        "organizer": "模擬同學30",
+        "date": "2026-12-18",
+        "time": "12:00",
+        "start": "中大正門",
+        "destination": "中大後門",
+        "need": 1,
+        "fare": 240,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo012",
+        "organizer": "測試同學A",
+        "date": "2026-12-05",
+        "time": "08:30",
+        "start": "中壢火車站",
+        "destination": "中壢夜市",
+        "need": 2,
+        "fare": 0,
+        "members": [
+            "模擬同學18",
+            "模擬同學14"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo013",
+        "organizer": "模擬同學13",
+        "date": "2026-12-16",
+        "time": "21:30",
+        "start": "中大正門",
+        "destination": "桃園高鐵站",
+        "need": 1,
+        "fare": 240,
+        "members": [
+            "模擬同學06"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo014",
+        "organizer": "模擬同學28",
+        "date": "2026-12-13",
+        "time": "19:00",
+        "start": "中大後門",
+        "destination": "中大正門",
+        "need": 1,
+        "fare": 360,
+        "members": [
+            "模擬同學10"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo015",
+        "organizer": "模擬同學23",
+        "date": "2026-12-13",
+        "time": "20:00",
+        "start": "中壢火車站",
+        "destination": "中壢夜市",
+        "need": 1,
+        "fare": 300,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo016",
+        "organizer": "模擬同學02",
+        "date": "2026-12-14",
+        "time": "13:30",
+        "start": "中壢火車站",
+        "destination": "桃園高鐵站",
+        "need": 3,
+        "fare": 0,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo017",
+        "organizer": "模擬同學02",
+        "date": "2026-12-06",
+        "time": "07:30",
+        "start": "中大正門",
+        "destination": "中壢火車站",
+        "need": 2,
+        "fare": 360,
+        "members": [
+            "模擬同學03",
+            "模擬同學14"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo018",
+        "organizer": "模擬同學29",
+        "date": "2026-12-07",
+        "time": "21:30",
+        "start": "中大後門",
+        "destination": "桃園機場",
+        "need": 1,
+        "fare": 600,
+        "members": [
+            "模擬同學28"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo019",
+        "organizer": "模擬同學10",
+        "date": "2026-12-15",
+        "time": "19:00",
+        "start": "中大正門",
+        "destination": "桃園高鐵站",
+        "need": 2,
+        "fare": 720,
+        "members": [
+            "模擬同學25"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo020",
+        "organizer": "模擬同學01",
+        "date": "2026-12-11",
+        "time": "17:00",
+        "start": "中大正門",
+        "destination": "桃園高鐵站",
+        "need": 1,
+        "fare": 300,
+        "members": [
+            "模擬同學14"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo021",
+        "organizer": "模擬同學10",
+        "date": "2026-12-11",
+        "time": "10:00",
+        "start": "桃園高鐵站",
+        "destination": "中大正門",
+        "need": 2,
+        "fare": 180,
+        "members": [
+            "模擬同學14"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo022",
+        "organizer": "模擬同學26",
+        "date": "2026-12-15",
+        "time": "07:00",
+        "start": "中大正門",
+        "destination": "桃園高鐵站",
+        "need": 1,
+        "fare": 240,
+        "members": [
+            "模擬同學13"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo023",
+        "organizer": "模擬同學24",
+        "date": "2026-12-08",
+        "time": "18:00",
+        "start": "桃園高鐵站",
+        "destination": "中壢夜市",
+        "need": 1,
+        "fare": 600,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo024",
+        "organizer": "測試同學A",
+        "date": "2026-12-17",
+        "time": "20:00",
+        "start": "桃園高鐵站",
+        "destination": "中大後門",
+        "need": 2,
+        "fare": 240,
+        "members": [
+            "模擬同學30"
+        ],
+        "cancelled": true,
+        "messages": [
+            {
+                "name": "測試同學A",
+                "time": "11-30 12:00",
+                "text": "🚫 發起人取消了這團：模擬測試"
+            }
+        ]
+    },
+    {
+        "trip_id": "demo025",
+        "organizer": "模擬同學10",
+        "date": "2026-12-05",
+        "time": "07:30",
+        "start": "中壢火車站",
+        "destination": "中大正門",
+        "need": 3,
+        "fare": 0,
+        "members": [
+            "模擬同學01"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo026",
+        "organizer": "模擬同學28",
+        "date": "2026-12-13",
+        "time": "08:00",
+        "start": "中大後門",
+        "destination": "桃園高鐵站",
+        "need": 1,
+        "fare": 180,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo027",
+        "organizer": "模擬同學13",
+        "date": "2026-12-14",
+        "time": "13:30",
+        "start": "桃園高鐵站",
+        "destination": "中壢火車站",
+        "need": 3,
+        "fare": 600,
+        "members": [
+            "測試同學C",
+            "模擬同學03"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo028",
+        "organizer": "模擬同學18",
+        "date": "2026-12-15",
+        "time": "17:00",
+        "start": "中壢火車站",
+        "destination": "中大正門",
+        "need": 1,
+        "fare": 600,
+        "members": [
+            "模擬同學14"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo029",
+        "organizer": "模擬同學06",
+        "date": "2026-12-10",
+        "time": "08:00",
+        "start": "中壢火車站",
+        "destination": "中壢夜市",
+        "need": 1,
+        "fare": 180,
+        "members": [
+            "模擬同學28"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo030",
+        "organizer": "模擬同學02",
+        "date": "2026-12-09",
+        "time": "09:00",
+        "start": "中大後門",
+        "destination": "桃園機場",
+        "need": 2,
+        "fare": 300,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo031",
+        "organizer": "模擬同學21",
+        "date": "2026-12-12",
+        "time": "16:30",
+        "start": "中壢火車站",
+        "destination": "中大正門",
+        "need": 3,
+        "fare": 360,
+        "members": [],
+        "cancelled": true,
+        "messages": [
+            {
+                "name": "模擬同學21",
+                "time": "11-30 12:00",
+                "text": "🚫 發起人取消了這團：模擬測試"
+            }
+        ]
+    },
+    {
+        "trip_id": "demo032",
+        "organizer": "模擬同學04",
+        "date": "2026-12-06",
+        "time": "08:30",
+        "start": "中大後門",
+        "destination": "中大正門",
+        "need": 3,
+        "fare": 360,
+        "members": [
+            "模擬同學08",
+            "模擬同學16"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo033",
+        "organizer": "模擬同學11",
+        "date": "2026-12-15",
+        "time": "15:00",
+        "start": "中壢火車站",
+        "destination": "中大正門",
+        "need": 3,
+        "fare": 0,
+        "members": [
+            "模擬同學15"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo034",
+        "organizer": "模擬同學03",
+        "date": "2026-12-05",
+        "time": "07:00",
+        "start": "桃園高鐵站",
+        "destination": "中大後門",
+        "need": 2,
+        "fare": 360,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo035",
+        "organizer": "模擬同學08",
+        "date": "2026-12-16",
+        "time": "19:00",
+        "start": "桃園高鐵站",
+        "destination": "桃園機場",
+        "need": 3,
+        "fare": 240,
+        "members": [
+            "測試同學A",
+            "模擬同學05",
+            "模擬同學02"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo036",
+        "organizer": "測試同學C",
+        "date": "2026-12-13",
+        "time": "09:00",
+        "start": "中壢火車站",
+        "destination": "桃園機場",
+        "need": 2,
+        "fare": 0,
+        "members": [],
+        "cancelled": true,
+        "messages": [
+            {
+                "name": "測試同學C",
+                "time": "11-30 12:00",
+                "text": "🚫 發起人取消了這團：模擬測試"
+            }
+        ]
+    },
+    {
+        "trip_id": "demo037",
+        "organizer": "模擬同學17",
+        "date": "2026-12-10",
+        "time": "12:00",
+        "start": "中壢火車站",
+        "destination": "桃園高鐵站",
+        "need": 3,
+        "fare": 450,
+        "members": [
+            "模擬同學04"
+        ],
+        "cancelled": true,
+        "messages": [
+            {
+                "name": "模擬同學17",
+                "time": "11-30 12:00",
+                "text": "🚫 發起人取消了這團：模擬測試"
+            }
+        ]
+    },
+    {
+        "trip_id": "demo038",
+        "organizer": "模擬同學24",
+        "date": "2026-12-18",
+        "time": "10:00",
+        "start": "中大後門",
+        "destination": "中壢火車站",
+        "need": 1,
+        "fare": 0,
+        "members": [
+            "模擬同學25"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo039",
+        "organizer": "模擬同學09",
+        "date": "2026-12-17",
+        "time": "13:30",
+        "start": "中壢火車站",
+        "destination": "中壢夜市",
+        "need": 2,
+        "fare": 180,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo040",
+        "organizer": "模擬同學22",
+        "date": "2026-12-08",
+        "time": "12:00",
+        "start": "中大正門",
+        "destination": "中壢夜市",
+        "need": 2,
+        "fare": 300,
+        "members": [
+            "模擬同學17"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo041",
+        "organizer": "模擬同學12",
+        "date": "2026-12-11",
+        "time": "17:00",
+        "start": "中大正門",
+        "destination": "中壢火車站",
+        "need": 2,
+        "fare": 450,
+        "members": [
+            "模擬同學02",
+            "模擬同學16"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo042",
+        "organizer": "模擬同學30",
+        "date": "2026-12-10",
+        "time": "07:00",
+        "start": "桃園高鐵站",
+        "destination": "桃園機場",
+        "need": 1,
+        "fare": 240,
+        "members": [],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo043",
+        "organizer": "模擬同學14",
+        "date": "2026-12-14",
+        "time": "19:00",
+        "start": "中大正門",
+        "destination": "桃園高鐵站",
+        "need": 2,
+        "fare": 180,
+        "members": [
+            "模擬同學19",
+            "模擬同學26"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo044",
+        "organizer": "模擬同學22",
+        "date": "2026-12-05",
+        "time": "19:00",
+        "start": "中大後門",
+        "destination": "中大正門",
+        "need": 1,
+        "fare": 450,
+        "members": [
+            "模擬同學10"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo045",
+        "organizer": "模擬同學25",
+        "date": "2026-12-14",
+        "time": "17:00",
+        "start": "中大正門",
+        "destination": "中大後門",
+        "need": 3,
+        "fare": 450,
+        "members": [
+            "模擬同學05",
+            "模擬同學17",
+            "模擬同學24"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo046",
+        "organizer": "模擬同學23",
+        "date": "2026-12-07",
+        "time": "12:00",
+        "start": "中壢火車站",
+        "destination": "桃園機場",
+        "need": 2,
+        "fare": 360,
+        "members": [
+            "模擬同學22",
+            "模擬同學09"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo047",
+        "organizer": "模擬同學23",
+        "date": "2026-12-09",
+        "time": "12:00",
+        "start": "中大正門",
+        "destination": "中大後門",
+        "need": 2,
+        "fare": 720,
+        "members": [
+            "模擬同學18",
+            "模擬同學28"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo048",
+        "organizer": "模擬同學26",
+        "date": "2026-12-12",
+        "time": "10:00",
+        "start": "中大後門",
+        "destination": "桃園機場",
+        "need": 3,
+        "fare": 180,
+        "members": [
+            "模擬同學03",
+            "模擬同學16",
+            "模擬同學19"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo049",
+        "organizer": "模擬同學13",
+        "date": "2026-12-17",
+        "time": "12:00",
+        "start": "中壢火車站",
+        "destination": "中大正門",
+        "need": 1,
+        "fare": 0,
+        "members": [
+            "測試同學B"
+        ],
+        "cancelled": false,
+        "messages": []
+    },
+    {
+        "trip_id": "demo050",
+        "organizer": "模擬同學13",
+        "date": "2026-12-18",
+        "time": "08:00",
+        "start": "桃園高鐵站",
+        "destination": "桃園機場",
+        "need": 2,
+        "fare": 600,
+        "members": [
+            "模擬同學10"
+        ],
+        "cancelled": false,
+        "messages": []
+    }
+]
